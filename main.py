@@ -142,14 +142,14 @@ class App(tk.Tk):
 
     def build_stock(self):
         self.rows=[]
-        # 操作按钮放在滚动区域之外，始终固定在库存列表下方。
+        # 提示语放在前面，操作按钮紧随其后，均固定在滚动区域下方。
         actions=ttk.Frame(self.stock_area)
         actions.pack(side='bottom',fill='x',pady=(6,2))
-        ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=(2,6))
+        ttk.Label(actions,text='先检查；库存不足会提醒，但仍可确认（允许负库存）',foreground='#666').pack(side='left',padx=(2,10))
+        ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=5)
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
-        self.confirm_btn.pack(side='left',padx=6)
+        self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
-        ttk.Label(actions,text='先检查；库存不足会提醒，但仍可确认（允许负库存）',foreground='#666').pack(side='left',padx=8)
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -158,29 +158,31 @@ class App(tk.Tk):
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
         grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
-        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(canvas_window,width=e.width))
+        # 不强制把表格拉伸到整个窗口宽度，避免“改后库存”右侧出现大片空白。
         canvas.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
+        grid.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
+        self.stock_canvas=canvas
         self.stock_grid=grid
         headers=['物料','类目','库存','入库','出库','改后库存']
-        widths=[12,16,8,8,8,10]
+        widths=[12,16,7,7,7,8]
         for j,(h,w) in enumerate(zip(headers,widths)):
-            ttk.Label(grid,text=h,width=w,anchor='center',font=('Microsoft YaHei UI',10,'bold'),relief='groove',padding=3).grid(row=0,column=j,sticky='nsew')
+            ttk.Label(grid,text=h,width=w,anchor='center',font=('Microsoft YaHei UI',10,'bold'),relief='groove',padding=2).grid(row=0,column=j,sticky='nsew')
         with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
         for i,m in enumerate(materials,1):
             row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
-            ttk.Label(grid,text=f"{m['name']}（{m['unit']}）",width=widths[0],anchor='w',relief='groove',padding=3).grid(row=i,column=0,sticky='nsew')
+            ttk.Label(grid,text=f"{m['name']}（{m['unit']}）",width=widths[0],anchor='w',relief='groove',padding=2).grid(row=i,column=0,sticky='nsew')
             cats=self.get_categories(m['id'])
             values=[x['name'] for x in cats] or ['暂无类目']
             cb=ttk.Combobox(grid,state='readonly',values=values,width=widths[1]-2)
-            cb.grid(row=i,column=1,sticky='ew',ipady=2,padx=1,pady=1)
+            cb.grid(row=i,column=1,sticky='ew',ipady=1,padx=1,pady=1)
             if values: cb.current(0)
-            stock=ttk.Label(grid,text='0',width=widths[2],anchor='center',relief='groove',padding=3)
+            stock=ttk.Label(grid,text='0',width=widths[2],anchor='center',relief='groove',padding=2)
             stock.grid(row=i,column=2,sticky='nsew')
             inbound=ttk.Entry(grid,width=widths[3],justify='center')
             inbound.grid(row=i,column=3,sticky='ew',padx=1,pady=1)
             outbound=ttk.Entry(grid,width=widths[4],justify='center')
             outbound.grid(row=i,column=4,sticky='ew',padx=1,pady=1)
-            after=ttk.Label(grid,text='—',width=widths[5],anchor='center',relief='groove',padding=3)
+            after=ttk.Label(grid,text='—',width=widths[5],anchor='center',relief='groove',padding=2)
             after.grid(row=i,column=5,sticky='nsew')
             row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
             cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
@@ -188,6 +190,14 @@ class App(tk.Tk):
             outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             self.rows.append(row)
         for j in range(6): grid.grid_columnconfigure(j,weight=0)
+        # 鼠标位于列表区域内时，滚轮滚动列表；离开列表后不拦截其他控件的滚轮。
+        def wheel(event):
+            x=self.stock_canvas.winfo_pointerx()-self.stock_canvas.winfo_rootx()
+            y=self.stock_canvas.winfo_pointery()-self.stock_canvas.winfo_rooty()
+            if 0<=x<=self.stock_canvas.winfo_width() and 0<=y<=self.stock_canvas.winfo_height():
+                self.stock_canvas.yview_scroll(int(-event.delta/120),'units')
+                return 'break'
+        self.stock_canvas.bind_all('<MouseWheel>',wheel)
 
     def get_categories(self,mid):
         with connect() as c: return c.execute('SELECT * FROM categories WHERE material_id=? ORDER BY id',(mid,)).fetchall()
