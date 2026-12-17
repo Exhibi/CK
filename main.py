@@ -70,13 +70,13 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME+' V1.2')
-        window_height = 650
-        self.minsize(760,560)
+        self.window_height = 650
+        self.minsize(600,560)
         self.update_idletasks()
         window_width = 900
         x=max(0,(self.winfo_screenwidth()-window_width)//2)
-        y=max(0,(self.winfo_screenheight()-window_height)//2)
-        self.geometry(f'{window_width}x{window_height}+{x}+{y}')
+        y=max(0,(self.winfo_screenheight()-self.window_height)//2)
+        self.geometry(f'{window_width}x{self.window_height}+{x}+{y}')
         self.operator=''
         self.rows=[]
         self.checked=False
@@ -142,11 +142,13 @@ class App(tk.Tk):
         self.refresh_all()
         # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
         self.update_idletasks()
-        window_width = max(760, top.winfo_reqwidth() + 28)
-        window_width = min(window_width, self.winfo_screenwidth() - 40)
+        # 窗口宽度按库存表格与设置栏的实际需求计算，不再保留 760/900 像素的固定宽度。
+        window_width = min(top.winfo_reqwidth() + 28, self.winfo_screenwidth() - 40)
+        window_width = max(620, window_width)
+        self.minsize(window_width, 560)
         x = max(0, (self.winfo_screenwidth() - window_width) // 2)
-        y = max(0, (self.winfo_screenheight() - window_height) // 2)
-        self.geometry(f'{window_width}x{window_height}+{x}+{y}')
+        y = max(0, (self.winfo_screenheight() - self.window_height) // 2)
+        self.geometry(f'{window_width}x{self.window_height}+{x}+{y}')
 
     def invalidate_check(self,*_):
         self.checked=False
