@@ -4,7 +4,7 @@ from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog, filedialog
 
 APP_NAME = '仓库管理系统'
-APP_VERSION = '1.8'
+APP_VERSION = '1.9'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
 FONT = ('Microsoft YaHei UI', 10)
 
@@ -109,41 +109,118 @@ class App(tk.Tk):
         self.login()
 
     def login(self):
-        for w in self.winfo_children(): w.destroy()
-        frame=ttk.Frame(self,style='Card.TFrame',padding=38); frame.place(relx=.5,rely=.45,anchor='center')
-        ttk.Label(frame,text=APP_NAME+' V'+APP_VERSION,style='HeaderTitle.TLabel').pack(pady=(0,20))
-        ttk.Label(frame,text='库存 · 入库 · 出库 · 操作记录',foreground='#718096').pack(pady=(0,16))
+        for w in self.winfo_children():
+            w.destroy()
+
+        # 独立登录欢迎页：只调整外观，不改变密码校验和数据库逻辑。
+        self.configure(background='#EEF3F9')
+        shell = tk.Frame(self, bg='#EEF3F9')
+        shell.place(relx=0.5, rely=0.48, anchor='center', width=470, height=510)
+
+        banner = tk.Frame(shell, bg='#173B63', height=190)
+        banner.pack(fill='x')
+        banner.pack_propagate(False)
+        tk.Label(
+            banner, text='CK  WAREHOUSE', bg='#173B63', fg='#AFC8E5',
+            font=('Arial', 9, 'bold')
+        ).pack(anchor='w', padx=34, pady=(25, 8))
+        tk.Label(
+            banner, text=APP_NAME, bg='#173B63', fg='#FFFFFF',
+            font=('Microsoft YaHei UI', 23, 'bold')
+        ).pack(anchor='w', padx=32, pady=(0, 10))
+        tk.Label(
+            banner, text='一针一线织品质，一包一袋创未来！',
+            bg='#173B63', fg='#F5D99A',
+            font=('Microsoft YaHei UI', 13, 'bold')
+        ).pack(anchor='w', padx=34, pady=(2, 0))
+
+        panel = tk.Frame(shell, bg='#FFFFFF', highlightthickness=1, highlightbackground='#DCE5EF')
+        panel.pack(fill='both', expand=True)
+        content = tk.Frame(panel, bg='#FFFFFF')
+        content.pack(fill='both', expand=True, padx=38, pady=(27, 22))
+
         with connect() as c:
             salt=c.execute("SELECT value FROM settings WHERE key='admin_salt'").fetchone()
             ph=c.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
-        if not salt or not ph:
-            ttk.Label(frame,text='首次使用，请设置系统密码').pack(pady=5)
-            ttk.Label(frame,text='设置密码（至少 8 位）').pack(anchor='w')
-            pwd=ttk.Entry(frame,width=32,show='*'); pwd.pack(pady=6)
-            ttk.Label(frame,text='再次确认密码').pack(anchor='w')
-            confirm=ttk.Entry(frame,width=32,show='*'); confirm.pack(pady=6)
+
+        first_setup = not salt or not ph
+        heading = '欢迎使用' if first_setup else '欢迎回来'
+        tk.Label(
+            content, text=heading, bg='#FFFFFF', fg='#20354D',
+            font=('Microsoft YaHei UI', 18, 'bold')
+        ).pack(anchor='w')
+        tk.Label(
+            content,
+            text='首次使用请设置管理员密码' if first_setup else '请输入管理员密码，进入仓库管理系统',
+            bg='#FFFFFF', fg='#8291A3', font=('Microsoft YaHei UI', 9)
+        ).pack(anchor='w', pady=(5, 19))
+
+        def make_entry():
+            wrap = tk.Frame(content, bg='#F5F8FC', highlightthickness=1, highlightbackground='#D7E1EC')
+            entry = tk.Entry(
+                wrap, relief='flat', bd=0, bg='#F5F8FC', fg='#26384D',
+                insertbackground='#26384D', font=('Microsoft YaHei UI', 11), show='*'
+            )
+            entry.pack(fill='x', padx=12, ipady=10)
+            wrap.pack(fill='x', pady=(5, 13))
+            return entry
+
+        if first_setup:
+            tk.Label(content, text='设置密码（至少 8 位）', bg='#FFFFFF', fg='#536579',
+                     font=('Microsoft YaHei UI', 9, 'bold')).pack(anchor='w')
+            pwd = make_entry()
+            tk.Label(content, text='再次确认密码', bg='#FFFFFF', fg='#536579',
+                     font=('Microsoft YaHei UI', 9, 'bold')).pack(anchor='w')
+            confirm = make_entry()
+
             def save():
                 value=pwd.get()
-                if len(value)<8: messagebox.showwarning('提示','密码至少需要 8 位',parent=self); return
-                if value!=confirm.get(): messagebox.showwarning('提示','两次输入的密码不一致',parent=self); return
-                s=secrets.token_hex(16); h=hash_password(value,s)
+                if len(value)<8:
+                    messagebox.showwarning('提示','密码至少需要 8 位',parent=self)
+                    return
+                if value!=confirm.get():
+                    messagebox.showwarning('提示','两次输入的密码不一致',parent=self)
+                    return
+                salt_value=secrets.token_hex(16)
+                password_hash=hash_password(value,salt_value)
                 with connect() as c:
-                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_salt',?)",(s,))
-                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)",(h,))
-                self.operator='管理员'; self.show_main()
-            ttk.Button(frame,text='设置密码并进入系统',command=save).pack(fill='x',pady=12)
-            confirm.bind('<Return>',lambda e:save())
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_salt',?)",(salt_value,))
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)",(password_hash,))
+                self.operator='管理员'
+                self.show_main()
+
+            action_text = '设置密码并进入系统'
+            confirm.bind('<Return>', lambda e: save())
         else:
-            ttk.Label(frame,text='请输入系统密码').pack(anchor='w')
-            pwd=ttk.Entry(frame,width=32,show='*'); pwd.pack(pady=8); pwd.focus_set()
+            tk.Label(content, text='管理员密码', bg='#FFFFFF', fg='#536579',
+                     font=('Microsoft YaHei UI', 9, 'bold')).pack(anchor='w')
+            pwd = make_entry()
+            pwd.focus_set()
+
             def go():
                 if secrets.compare_digest(hash_password(pwd.get(),salt['value']),ph['value']):
-                    self.operator='管理员'; self.show_main()
+                    self.operator='管理员'
+                    self.show_main()
                 else:
                     messagebox.showerror('登录失败','密码错误，请重新输入。',parent=self)
-                    pwd.delete(0,'end'); pwd.focus_set()
-            ttk.Button(frame,text='登录',command=go).pack(fill='x',pady=12)
-            pwd.bind('<Return>',lambda e:go())
+                    pwd.delete(0,'end')
+                    pwd.focus_set()
+
+            action_text = '登  录'
+            pwd.bind('<Return>', lambda e: go())
+
+        action = save if first_setup else go
+        tk.Button(
+            content, text=action_text, command=action, relief='flat',
+            bg='#2867A6', fg='#FFFFFF', activebackground='#1F568F',
+            activeforeground='#FFFFFF', cursor='hand2',
+            font=('Microsoft YaHei UI', 10, 'bold'), bd=0
+        ).pack(fill='x', ipady=10, pady=(3, 0))
+
+        tk.Label(
+            content, text='内部使用 · 请妥善保管管理员密码',
+            bg='#FFFFFF', fg='#A0ACB9', font=('Microsoft YaHei UI', 8)
+        ).pack(side='bottom', pady=(16, 0))
 
     def show_main(self):
         self.auto_backup()
