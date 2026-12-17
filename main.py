@@ -156,12 +156,26 @@ class App(tk.Tk):
 
     def build_stock(self):
         self.rows=[]
-        # 操作备注默认为空，填写内容会保存到对应的入库/出库操作记录。
+        # 操作备注显示提示文字，未输入时实际保存内容为空。
         note_frame=ttk.Frame(self.stock_area)
         note_frame.pack(side='bottom',fill='x',pady=(2,4))
         ttk.Label(note_frame,text='操作备注').pack(side='left',padx=(2,6))
+        self.note_placeholder='默认为空如有需要可保存在操作记录内'
         self.note_entry=ttk.Entry(note_frame,width=48)
         self.note_entry.pack(side='left',fill='x',expand=True)
+        self.note_entry.insert(0,self.note_placeholder)
+        self.note_entry.configure(foreground='#888888')
+        def note_focus_in(event):
+            if self.note_entry.get()==self.note_placeholder:
+                self.note_entry.delete(0,'end')
+                self.note_entry.configure(foreground='#222222')
+        def note_focus_out(event):
+            if not self.note_entry.get().strip():
+                self.note_entry.delete(0,'end')
+                self.note_entry.insert(0,self.note_placeholder)
+                self.note_entry.configure(foreground='#888888')
+        self.note_entry.bind('<FocusIn>',note_focus_in)
+        self.note_entry.bind('<FocusOut>',note_focus_out)
         # 提示语放在前面，操作按钮紧随其后，均固定在滚动区域下方。
         actions=ttk.Frame(self.stock_area)
         actions.pack(side='bottom',fill='x',pady=(6,2))
@@ -310,6 +324,8 @@ class App(tk.Tk):
                     self.refresh_all(); return
                 now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                 note_text=self.note_entry.get().strip()
+                if note_text==self.note_placeholder:
+                    note_text=''
                 for row,inc,out in changes:
                     cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
                     before=float(cat['stock']); after=before+inc-out
@@ -324,43 +340,66 @@ class App(tk.Tk):
         for row,_,_ in changes:
             row['in_entry'].delete(0,'end'); row['out_entry'].delete(0,'end')
         self.note_entry.delete(0,'end')
+        self.note_entry.insert(0,self.note_placeholder)
+        self.note_entry.configure(foreground='#888888')
         self.checked=False; self.confirm_btn.state(['disabled'])
         self.refresh_all()
         messagebox.showinfo('完成','库存修改成功，操作记录已保存。',parent=self)
 
     def build_settings(self,parent):
-        buttons=[
-            ('增加物料',self.add_material),
-            ('增加类目',self.add_category),
-            ('删除物料',self.delete_material),('删除类目',self.delete_category),
-            ('显示所有库存',self.show_all_stock),
-            ('立即备份数据库',self.backup),('恢复数据库备份',self.restore)]
-        for text,cmd in buttons:
+        ttk.Button(parent,text='增加物料',command=self.add_material,width=19).pack(fill='x',pady=4)
+
+        ttk.Button(parent,text='增加类目',command=self.toggle_add_category,width=19).pack(fill='x',pady=4)
+        self.category_add_panel=ttk.LabelFrame(parent,text='增加类目',padding=5)
+        ttk.Label(self.category_add_panel,text='选择物料').pack(anchor='w')
+        with connect() as c:
+            materials=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
+        self.category_add_materials={m['name']:m['id'] for m in materials}
+        self.category_add_combo=ttk.Combobox(self.category_add_panel,state='readonly',values=list(self.category_add_materials),width=18)
+        self.category_add_combo.pack(fill='x',pady=(2,4))
+        self.category_add_combo.bind('<<ComboboxSelected>>',self.category_add_material_changed)
+        self.category_add_entry=ttk.Entry(self.category_add_panel)
+        self.category_add_save=ttk.Button(self.category_add_panel,text='添加类目',command=self.save_category_from_panel)
+        self.category_add_panel.pack_forget()
+
+        ttk.Button(parent,text='删除物料',command=self.delete_material,width=19).pack(fill='x',pady=4)
+        ttk.Button(parent,text='删除类目',command=self.toggle_delete_category,width=19).pack(fill='x',pady=4)
+        self.category_delete_panel=ttk.LabelFrame(parent,text='删除类目',padding=5)
+        ttk.Label(self.category_delete_panel,text='选择物料').pack(anchor='w')
+        self.delete_material_combo=ttk.Combobox(self.category_delete_panel,state='readonly',width=18)
+        self.delete_material_combo.pack(fill='x',pady=(2,4))
+        self.delete_material_combo.bind('<<ComboboxSelected>>',self.delete_material_selected)
+        ttk.Label(self.category_delete_panel,text='选择类目').pack(anchor='w')
+        self.delete_category_combo=ttk.Combobox(self.category_delete_panel,state='readonly',width=18)
+        self.delete_category_combo.pack(fill='x',pady=(2,4))
+        ttk.Button(self.category_delete_panel,text='确认删除类目',command=self.confirm_delete_category).pack(fill='x',pady=(2,0))
+        self.category_delete_panel.pack_forget()
+
+        for text,cmd in [('显示所有库存',self.show_all_stock),('立即备份数据库',self.backup),('恢复数据库备份',self.restore)]:
             ttk.Button(parent,text=text,command=cmd,width=19).pack(fill='x',pady=4)
-            if text=='增加类目':
-                self.category_add_panel=ttk.Frame(parent)
-                ttk.Label(self.category_add_panel,text='选择物料').pack(anchor='w',pady=(3,2))
-                with connect() as c:
-                    materials=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
-                self.category_add_materials={m['name']:m['id'] for m in materials}
-                self.category_add_combo=ttk.Combobox(self.category_add_panel,state='readonly',values=list(self.category_add_materials),width=18)
-                self.category_add_combo.pack(fill='x',pady=(0,4))
-                self.category_add_combo.bind('<<ComboboxSelected>>',self.category_add_material_changed)
-                self.category_add_entry=ttk.Entry(self.category_add_panel)
-                self.category_add_entry.pack(fill='x',pady=(0,4))
-                self.category_add_entry.pack_forget()
-                self.category_add_save=ttk.Button(self.category_add_panel,text='添加类目',command=self.save_category_from_panel)
-                self.category_add_save.pack(fill='x')
-                self.category_add_save.pack_forget()
-                self.category_add_panel.pack_forget()
         ttk.Separator(parent).pack(fill='x',pady=9)
         ttk.Label(parent,text='数据库位置',wraplength=175).pack(anchor='w')
         ttk.Label(parent,text=str(DB_PATH),wraplength=175,foreground='#666').pack(anchor='w')
 
-    def category_add_material_changed(self,event=None):
+    def toggle_add_category(self):
+        if self.category_add_panel.winfo_manager():
+            self.category_add_panel.pack_forget()
+            return
+        self.category_delete_panel.pack_forget()
+        with connect() as c:
+            materials=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
+        self.category_add_materials={m['name']:m['id'] for m in materials}
+        self.category_add_combo['values']=list(self.category_add_materials)
+        self.category_add_combo.set('')
         self.category_add_entry.delete(0,'end')
+        self.category_add_entry.pack_forget()
+        self.category_add_save.pack_forget()
+        self.category_add_panel.pack(fill='x',pady=(0,5),after=self.category_add_panel.master.winfo_children()[1])
+
+    def category_add_material_changed(self,event=None):
         self.category_add_entry.pack(fill='x',pady=(0,4))
         self.category_add_save.pack(fill='x')
+        self.category_add_entry.delete(0,'end')
         self.category_add_entry.focus_set()
 
     def save_category_from_panel(self):
@@ -385,14 +424,50 @@ class App(tk.Tk):
                     c.execute('DELETE FROM categories WHERE id=?',(old['id'],))
         except sqlite3.IntegrityError:
             messagebox.showerror('错误','该物料下已存在此类目',parent=self); return
-        self.category_add_entry.delete(0,'end')
-        self.category_add_combo.set('')
-        self.category_add_entry.pack_forget()
-        self.category_add_save.pack_forget()
         self.category_add_panel.pack_forget()
         self.rebuild_stock()
         self.refresh_logs()
         messagebox.showinfo('完成',f'已为“{material_name}”增加类目“{name}”。',parent=self)
+
+    def toggle_delete_category(self):
+        if self.category_delete_panel.winfo_manager():
+            self.category_delete_panel.pack_forget()
+            return
+        self.category_add_panel.pack_forget()
+        with connect() as c:
+            materials=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
+        self.delete_material_ids={m['name']:m['id'] for m in materials}
+        self.delete_material_combo['values']=list(self.delete_material_ids)
+        self.delete_material_combo.set('')
+        self.delete_category_combo['values']=[]
+        self.delete_category_combo.set('')
+        self.category_delete_panel.pack(fill='x',pady=(0,5))
+
+    def delete_material_selected(self,event=None):
+        mid=self.delete_material_ids.get(self.delete_material_combo.get())
+        cats=self.get_categories(mid) if mid else []
+        self.delete_category_ids={c['name']:c['id'] for c in cats}
+        self.delete_category_combo['values']=list(self.delete_category_ids)
+        self.delete_category_combo.set('')
+
+    def confirm_delete_category(self):
+        name=self.delete_category_combo.get()
+        cat_id=getattr(self,'delete_category_ids',{}).get(name)
+        if not cat_id:
+            messagebox.showwarning('提示','请先选择物料和类目',parent=self); return
+        with connect() as c:
+            cat=c.execute('SELECT stock FROM categories WHERE id=?',(cat_id,)).fetchone()
+        if not cat:
+            messagebox.showwarning('提示','该类目已不存在，请重新选择',parent=self); return
+        if float(cat['stock'])!=0:
+            messagebox.showwarning('不能删除','该类目库存不为 0，请先处理库存。',parent=self); return
+        if not messagebox.askyesno('确认删除',f'确定删除类目“{name}”吗？',parent=self):
+            return
+        with connect() as c:
+            c.execute('DELETE FROM categories WHERE id=?',(cat_id,))
+        self.category_delete_panel.pack_forget()
+        self.rebuild_stock()
+        messagebox.showinfo('完成',f'类目“{name}”已删除。',parent=self)
 
     def choose_material(self,title='选择物料'):
         with connect() as c: rows=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
@@ -447,18 +522,7 @@ class App(tk.Tk):
             self.rebuild_stock(); self.refresh_logs()
 
     def delete_category(self):
-        mid=self.choose_material('选择物料')
-        if not mid:return
-        cats=self.get_categories(mid)
-        if not cats: messagebox.showinfo('提示','该物料没有类目'); return
-        name=simpledialog.askstring('删除类目','请输入要删除的类目名称：\n'+ '、'.join(x['name'] for x in cats),parent=self)
-        if not name:return
-        cat=next((x for x in cats if x['name']==name.strip()),None)
-        if not cat: messagebox.showwarning('提示','没有找到这个类目'); return
-        if cat['stock']!=0: messagebox.showwarning('不能删除','该类目库存不为 0，请先处理库存。'); return
-        if messagebox.askyesno('确认删除',f'确定删除类目“{name}”吗？'):
-            with connect() as c:c.execute('DELETE FROM categories WHERE id=?',(cat['id'],))
-            self.rebuild_stock()
+        self.toggle_delete_category()
 
     def adjust_stock(self):
         mid=self.choose_material('选择要调整库存的物料')
