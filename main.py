@@ -162,6 +162,26 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
+        # 订单备注输入框：提示文字仅作占位提示，不会写入操作记录。
+        note_frame=ttk.Frame(self.stock_area)
+        note_frame.pack(side='bottom',fill='x',pady=(2,4))
+        ttk.Label(note_frame,text='备注').pack(side='left',padx=(2,6))
+        self.note_placeholder='订单如需备注可以写明'
+        self.note_entry=ttk.Entry(note_frame,width=48)
+        self.note_entry.pack(side='left',fill='x',expand=True)
+        self.note_entry.insert(0,self.note_placeholder)
+        self.note_entry.configure(foreground='#888888')
+        def note_focus_in(event):
+            if self.note_entry.get()==self.note_placeholder:
+                self.note_entry.delete(0,'end')
+                self.note_entry.configure(foreground='#222222')
+        def note_focus_out(event):
+            if not self.note_entry.get().strip():
+                self.note_entry.delete(0,'end')
+                self.note_entry.insert(0,self.note_placeholder)
+                self.note_entry.configure(foreground='#888888')
+        self.note_entry.bind('<FocusIn>',note_focus_in)
+        self.note_entry.bind('<FocusOut>',note_focus_out)
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -299,19 +319,25 @@ class App(tk.Tk):
                     messagebox.showerror('库存已变化','所选类目已不存在，请刷新后重新检查。',parent=self)
                     self.refresh_all(); return
                 now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                note_text=self.note_entry.get().strip()
+                if note_text==self.note_placeholder:
+                    note_text=''
                 for row,inc,out in changes:
                     cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
                     before=float(cat['stock']); after=before+inc-out
                     c.execute('UPDATE categories SET stock=? WHERE id=?',(after,cat['id']))
                     if inc:
-                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'入库',inc,before,before+inc,self.operator,''))
+                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'入库',inc,before,before+inc,self.operator,note_text))
                         before=before+inc
                     if out:
-                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'出库',out,before,after,self.operator,''))
+                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'出库',out,before,after,self.operator,note_text))
         except Exception as exc:
             messagebox.showerror('修改失败',f'本次库存修改未完成：{exc}',parent=self); return
         for row,_,_ in changes:
             row['in_entry'].delete(0,'end'); row['out_entry'].delete(0,'end')
+        self.note_entry.delete(0,'end')
+        self.note_entry.insert(0,self.note_placeholder)
+        self.note_entry.configure(foreground='#888888')
         self.checked=False; self.confirm_btn.state(['disabled'])
         self.refresh_all()
         messagebox.showinfo('完成','库存修改成功，操作记录已保存。',parent=self)
@@ -435,10 +461,22 @@ class App(tk.Tk):
         self.log_category.bind('<<ComboboxSelected>>',lambda e:self.refresh_logs())
         ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right')
         cols=('time','material','category','op','qty','before','after','operator','note')
-        self.log_tree=ttk.Treeview(self.log_area,columns=cols,show='headings',height=8)
-        for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',130)]:
-            self.log_tree.heading(col,text=title); self.log_tree.column(col,width=width,anchor='center')
-        self.log_tree.pack(fill='both',expand=True)
+        # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
+        table=ttk.Frame(self.log_area)
+        table.pack(fill='both',expand=True)
+        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=8)
+        for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',180)]:
+            self.log_tree.heading(col,text=title)
+            self.log_tree.column(col,width=width,minwidth=width,anchor='center',stretch=False)
+        log_y=ttk.Scrollbar(table,orient='vertical',command=self.log_tree.yview)
+        log_x=ttk.Scrollbar(table,orient='horizontal',command=self.log_tree.xview)
+        self.log_tree.configure(yscrollcommand=log_y.set,xscrollcommand=log_x.set)
+        self.log_tree.grid(row=0,column=0,sticky='nsew')
+        log_y.grid(row=0,column=1,sticky='ns')
+        log_x.grid(row=1,column=0,sticky='ew')
+        table.grid_rowconfigure(0,weight=1)
+        table.grid_columnconfigure(0,weight=1)
+        self.log_tree.bind('<MouseWheel>',lambda e:self.log_tree.yview_scroll(int(-e.delta/120),'units'))
 
     def log_material_changed(self,event=None):
         name=self.log_material.get()
