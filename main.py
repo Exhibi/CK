@@ -4,7 +4,7 @@ from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog, filedialog
 
 APP_NAME = '仓库管理系统'
-APP_VERSION = '2.0'
+APP_VERSION = '2.7'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
 FONT = ('Microsoft YaHei UI', 10)
 
@@ -71,7 +71,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME+' V'+APP_VERSION)
-        self.window_height = 650
+        self.window_height = 680
         self.minsize(600,560)
         self.update_idletasks()
         window_width = 900
@@ -227,13 +227,13 @@ class App(tk.Tk):
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        title=ttk.Frame(self,style='Header.TFrame',padding=(20,13)); title.pack(fill='x')
+        title=ttk.Frame(self,style='Header.TFrame',padding=(18,9)); title.pack(fill='x')
         title_inner=ttk.Frame(title,style='Header.TFrame'); title_inner.pack(fill='x')
         ttk.Label(title_inner,text=APP_NAME,style='HeaderTitle.TLabel').pack(side='left')
         ttk.Label(title_inner,text='V'+APP_VERSION,style='Version.TLabel').pack(side='right',pady=(7,0))
         tk.Label(title,text='让每一份用心，都成为好品质的底气。',bg='#173B63',fg='#C5D6E8',
                  font=('Microsoft YaHei UI',9)).pack(anchor='w',pady=(5,0))
-        main=ttk.Frame(self,padding=(14,12)); main.pack(fill='both',expand=True)
+        main=ttk.Frame(self,padding=(12,8)); main.pack(fill='both',expand=True)
         # 上方内容按实际宽度从左向右排列：库存表格后面紧接设置栏，不把设置栏推到窗口最右端。
         top=ttk.Frame(main); top.pack(side='top',anchor='nw',fill='x')
         left=ttk.Frame(top); left.pack(side='left',anchor='nw')
@@ -290,7 +290,7 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
-        canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
+        canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=225)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side='right',fill='y')
@@ -490,9 +490,10 @@ class App(tk.Tk):
         db_card.pack(fill='x',pady=(2,0))
         tk.Label(db_card,text='数据库存储位置',bg='#F2F6FB',fg='#315B91',
                  font=('Microsoft YaHei UI',9,'bold')).pack(anchor='w',padx=8,pady=(7,3))
-        tk.Label(db_card,text=str(DB_PATH),bg='#F2F6FB',fg='#5E6E80',
+        display_path = str(DB_PATH).replace('\\\\', '\\\\\\n')
+        tk.Label(db_card,text=display_path,bg='#F2F6FB',fg='#5E6E80',
                  font=('Microsoft YaHei UI',8),justify='left',anchor='w',
-                 wraplength=155).pack(fill='x',padx=8,pady=(0,8))
+                 wraplength=160).pack(fill='x',padx=8,pady=(0,8))
 
     def toggle_add_category(self):
         if self.category_add_panel.winfo_manager():
@@ -711,7 +712,7 @@ class App(tk.Tk):
         # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
         table=ttk.Frame(self.log_area)
         table.pack(fill='both',expand=True)
-        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=8)
+        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=10)
         for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',180)]:
             self.log_tree.heading(col,text=title)
             self.log_tree.column(col,width=width,minwidth=width,anchor='center',stretch=False)
