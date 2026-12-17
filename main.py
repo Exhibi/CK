@@ -4,6 +4,7 @@ from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog, filedialog
 
 APP_NAME = '仓库管理系统'
+APP_VERSION = '1.8'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
 FONT = ('Microsoft YaHei UI', 10)
 
@@ -69,7 +70,7 @@ def hash_password(password,salt):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(APP_NAME+' V1.2')
+        self.title(APP_NAME+' V'+APP_VERSION)
         self.window_height = 650
         self.minsize(600,560)
         self.update_idletasks()
@@ -80,16 +81,38 @@ class App(tk.Tk):
         self.operator=''
         self.rows=[]
         self.checked=False
+        self.configure(background='#F3F6FA')
         self.style=ttk.Style(self)
-        self.style.configure('Treeview',rowheight=27,font=FONT)
-        self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',10,'bold'))
+        try:
+            self.style.theme_use('clam')
+        except tk.TclError:
+            pass
+        # 统一视觉风格：浅灰蓝背景、白色内容区、蓝色交互强调。
+        self.style.configure('.',font=FONT)
+        self.style.configure('TFrame',background='#F3F6FA')
+        self.style.configure('Header.TFrame',background='#FFFFFF')
+        self.style.configure('Card.TFrame',background='#FFFFFF')
+        self.style.configure('TLabel',background='#F3F6FA',foreground='#263445',font=FONT)
+        self.style.configure('HeaderTitle.TLabel',background='#FFFFFF',foreground='#172B4D',font=('Microsoft YaHei UI',19,'bold'))
+        self.style.configure('Version.TLabel',background='#FFFFFF',foreground='#64748B',font=('Microsoft YaHei UI',9))
+        self.style.configure('TLabelframe',background='#FFFFFF',bordercolor='#DCE4EE',relief='solid')
+        self.style.configure('TLabelframe.Label',background='#F3F6FA',foreground='#315B91',font=('Microsoft YaHei UI',10,'bold'))
+        self.style.configure('TButton',background='#E8EFF8',foreground='#24466F',bordercolor='#D5E0EE',padding=(10,7),relief='flat')
+        self.style.map('TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
+        self.style.configure('TEntry',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#CBD5E1',padding=6)
+        self.style.configure('TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B',padding=5)
+        self.style.map('TCombobox',fieldbackground=[('readonly','#FFFFFF')],selectbackground=[('readonly','#DCE8F6')],selectforeground=[('readonly','#263445')])
+        self.style.configure('Treeview',rowheight=31,font=FONT,background='#FFFFFF',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#E1E8F0',relief='flat')
+        self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',10,'bold'),background='#EAF0F7',foreground='#29496F',padding=(8,8),relief='flat')
+        self.style.map('Treeview',background=[('selected','#D9E8FA')],foreground=[('selected','#183B63')])
         init_db()
         self.login()
 
     def login(self):
         for w in self.winfo_children(): w.destroy()
-        frame=ttk.Frame(self,padding=35); frame.place(relx=.5,rely=.45,anchor='center')
-        ttk.Label(frame,text=APP_NAME+' V1.2',font=('Microsoft YaHei UI',22,'bold')).pack(pady=(0,18))
+        frame=ttk.Frame(self,style='Card.TFrame',padding=38); frame.place(relx=.5,rely=.45,anchor='center')
+        ttk.Label(frame,text=APP_NAME+' V'+APP_VERSION,style='HeaderTitle.TLabel').pack(pady=(0,20))
+        ttk.Label(frame,text='库存 · 入库 · 出库 · 操作记录',foreground='#718096').pack(pady=(0,16))
         with connect() as c:
             salt=c.execute("SELECT value FROM settings WHERE key='admin_salt'").fetchone()
             ph=c.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
@@ -125,9 +148,11 @@ class App(tk.Tk):
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        title=ttk.Frame(self,padding=(10,7)); title.pack(fill='x')
-        ttk.Label(title,text=APP_NAME+' V1.2',font=('Microsoft YaHei UI',18,'bold')).pack()
-        main=ttk.Frame(self,padding=(10,4)); main.pack(fill='both',expand=True)
+        title=ttk.Frame(self,style='Header.TFrame',padding=(18,13)); title.pack(fill='x')
+        title_inner=ttk.Frame(title,style='Header.TFrame'); title_inner.pack(fill='x')
+        ttk.Label(title_inner,text=APP_NAME,style='HeaderTitle.TLabel').pack(side='left')
+        ttk.Label(title_inner,text='V'+APP_VERSION,style='Version.TLabel').pack(side='right',pady=(7,0))
+        main=ttk.Frame(self,padding=(14,10)); main.pack(fill='both',expand=True)
         # 上方内容按实际宽度从左向右排列：库存表格后面紧接设置栏，不把设置栏推到窗口最右端。
         top=ttk.Frame(main); top.pack(side='top',anchor='nw',fill='x')
         left=ttk.Frame(top); left.pack(side='left',anchor='nw')
