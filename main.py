@@ -323,9 +323,23 @@ class App(tk.Tk):
         with connect() as c: m=c.execute('SELECT name FROM materials WHERE id=?',(mid,)).fetchone()
         name=simpledialog.askstring('增加类目',f'请输入“{m["name"]}”的类目名称（如5A、6A、10A）：',parent=self)
         if not name:return
+        name=name.strip()
+        if not name:return
         try:
-            with connect() as c:c.execute('INSERT INTO categories(material_id,name,stock,created_at) VALUES(?,?,0,?)',(mid,name.strip(),datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
-        except sqlite3.IntegrityError: messagebox.showerror('错误','该物料下已存在此类目'); return
+            with connect() as c:
+                now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                c.execute('INSERT INTO categories(material_id,name,stock,created_at) VALUES(?,?,0,?)',(mid,name,now))
+                # 首次建立正式类目时自动清理“未分类”；其中若有余额（包括负数），转入新类目以保留总库存。
+                old=c.execute("SELECT id,stock FROM categories WHERE material_id=? AND name='未分类'",(mid,)).fetchone()
+                if old:
+                    old_stock=float(old['stock'])
+                    if old_stock:
+                        c.execute('UPDATE categories SET stock=stock+? WHERE material_id=? AND name=?',(old_stock,mid,name))
+                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                                  (now,mid,m['name'],name,'类目库存转移',abs(old_stock),0,old_stock,self.operator,'从“未分类”自动转入新类目'))
+                    c.execute('DELETE FROM categories WHERE id=?',(old['id'],))
+        except sqlite3.IntegrityError:
+            messagebox.showerror('错误','该物料下已存在此类目'); return
         self.rebuild_stock(); self.refresh_logs()
 
     def delete_material(self):
@@ -414,6 +428,20 @@ class App(tk.Tk):
         with connect() as c: rows=c.execute(sql,args).fetchall()
         for r in rows:
             self.log_tree.insert('','end',values=(r['created_at'],r['material_name'],r['category_name'],r['operation'],f"{r['quantity']:g}",f"{r['before_stock']:g}",f"{r['after_stock']:g}",r['operator'],r['note']))
+
+    def show_all_stock(self):
+        win=tk.Toplevel(self); win.title('所有库存'); win.geometry('760x520'); win.transient(self)
+        frame=ttk.Frame(win,padding=10); frame.pack(fill='both',expand=True)
+        cols=('material','category','stock','unit')
+        tree=ttk.Treeview(frame,columns=cols,show='headings')
+        for col,label,width in [('material','物料',190),('category','类目',190),('stock','库存数量',150),('unit','单位',100)]:
+            tree.heading(col,text=label); tree.column(col,width=width,anchor='center')
+        sy=ttk.Scrollbar(frame,orient='vertical',command=tree.yview); tree.configure(yscrollcommand=sy.set)
+        tree.pack(side='left',fill='both',expand=True); sy.pack(side='right',fill='y')
+        with connect() as c:
+            rows=c.execute('SELECT m.name,c.name AS category,c.stock,m.unit FROM materials m JOIN categories c ON c.material_id=m.id WHERE m.active=1 ORDER BY m.id,c.id').fetchall()
+        for r in rows: tree.insert('','end',values=(r['name'],r['category'],f"{r['stock']:g}",r['unit']))
+        ttk.Label(win,text=f'共 {len(rows)} 个物料类目',padding=6).pack(anchor='e')
 
     def refresh_stock(self):
         for row in self.rows: self.update_row_stock(row)
