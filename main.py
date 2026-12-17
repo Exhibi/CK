@@ -223,8 +223,11 @@ class App(tk.Tk):
         if shortages:
             lines=['以下物料库存不足：','']
             for n,cat,b,i,o,miss,u in shortages: lines.append(f'{n} / {cat}：当前 {b:g}{u}，入库 {i:g}{u}，需要出库 {o:g}{u}，缺少 {miss:g}{u}')
-            messagebox.showerror('库存不足','\n'.join(lines),parent=self)
-            self.invalidate_check(); return
+            lines.append('库存允许出现负数，点击确定后仍可确认修改。')
+            self.checked=True
+            self.confirm_btn.state(['!disabled'])
+            messagebox.showwarning('库存不足提醒','\n'.join(lines),parent=self)
+            return
         self.checked=True
         self.confirm_btn.state(['!disabled'])
         messagebox.showinfo('检查通过','库存检查通过，可以点击“确认修改”提交。',parent=self)
