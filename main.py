@@ -70,12 +70,12 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME+' V1.2')
-        self.geometry('1180x760')
-        self.minsize(980,640)
+        window_width, window_height = 1000, 650
+        self.minsize(900,560)
         self.update_idletasks()
-        x=max(0,(self.winfo_screenwidth()-1180)//2)
-        y=max(0,(self.winfo_screenheight()-760)//2)
-        self.geometry(f'1180x760+{x}+{y}')
+        x=max(0,(self.winfo_screenwidth()-window_width)//2)
+        y=max(0,(self.winfo_screenheight()-window_height)//2)
+        self.geometry(f'{window_width}x{window_height}+{x}+{y}')
         self.operator=''
         self.rows=[]
         self.checked=False
@@ -129,7 +129,8 @@ class App(tk.Tk):
         main=ttk.Frame(self,padding=(10,4)); main.pack(fill='both',expand=True)
         left=ttk.Frame(main); left.pack(side='left',fill='both',expand=True)
         right=ttk.LabelFrame(main,text='设置',padding=8); right.pack(side='right',fill='y',padx=(10,0))
-        self.stock_area=ttk.Frame(left); self.stock_area.pack(fill='x')
+        # 库存表格按自身宽度显示，不再横向占满左侧区域；下方操作记录仍使用全部宽度。
+        self.stock_area=ttk.Frame(left); self.stock_area.pack(anchor='nw')
         self.build_stock()
         self.build_settings(right)
         self.log_area=ttk.LabelFrame(left,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
@@ -150,11 +151,11 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
-        canvas=tk.Canvas(self.stock_area,highlightthickness=0,height=300)
+        canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side='right',fill='y')
-        canvas.pack(side='top',fill='both',expand=True)
+        scrollbar.pack(side='left',fill='y')
+        canvas.pack(side='left',anchor='nw')
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
         grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
