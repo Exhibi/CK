@@ -4,7 +4,7 @@ from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog, filedialog
 
 APP_NAME = '仓库管理系统'
-APP_VERSION = '1.9'
+APP_VERSION = '2.0'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
 FONT = ('Microsoft YaHei UI', 10)
 
@@ -90,14 +90,16 @@ class App(tk.Tk):
         # 统一视觉风格：浅灰蓝背景、白色内容区、蓝色交互强调。
         self.style.configure('.',font=FONT)
         self.style.configure('TFrame',background='#F3F6FA')
-        self.style.configure('Header.TFrame',background='#FFFFFF')
+        self.style.configure('Header.TFrame',background='#173B63')
         self.style.configure('Card.TFrame',background='#FFFFFF')
         self.style.configure('TLabel',background='#F3F6FA',foreground='#263445',font=FONT)
-        self.style.configure('HeaderTitle.TLabel',background='#FFFFFF',foreground='#172B4D',font=('Microsoft YaHei UI',19,'bold'))
-        self.style.configure('Version.TLabel',background='#FFFFFF',foreground='#64748B',font=('Microsoft YaHei UI',9))
+        self.style.configure('HeaderTitle.TLabel',background='#173B63',foreground='#FFFFFF',font=('Microsoft YaHei UI',19,'bold'))
+        self.style.configure('Version.TLabel',background='#173B63',foreground='#C5D6E8',font=('Microsoft YaHei UI',9))
         self.style.configure('TLabelframe',background='#FFFFFF',bordercolor='#DCE4EE',relief='solid')
-        self.style.configure('TLabelframe.Label',background='#F3F6FA',foreground='#315B91',font=('Microsoft YaHei UI',10,'bold'))
+        self.style.configure('TLabelframe.Label',background='#FFFFFF',foreground='#315B91',font=('Microsoft YaHei UI',10,'bold'))
         self.style.configure('TButton',background='#E8EFF8',foreground='#24466F',bordercolor='#D5E0EE',padding=(10,7),relief='flat')
+        self.style.configure('Small.TButton',background='#EAF1F8',foreground='#24466F',bordercolor='#D5E0EE',padding=(6,4),font=('Microsoft YaHei UI',9),relief='flat')
+        self.style.map('Small.TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.map('TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.configure('TEntry',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#CBD5E1',padding=6)
         self.style.configure('TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B',padding=5)
@@ -225,11 +227,13 @@ class App(tk.Tk):
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        title=ttk.Frame(self,style='Header.TFrame',padding=(18,13)); title.pack(fill='x')
+        title=ttk.Frame(self,style='Header.TFrame',padding=(20,13)); title.pack(fill='x')
         title_inner=ttk.Frame(title,style='Header.TFrame'); title_inner.pack(fill='x')
         ttk.Label(title_inner,text=APP_NAME,style='HeaderTitle.TLabel').pack(side='left')
         ttk.Label(title_inner,text='V'+APP_VERSION,style='Version.TLabel').pack(side='right',pady=(7,0))
-        main=ttk.Frame(self,padding=(14,10)); main.pack(fill='both',expand=True)
+        tk.Label(title,text='让每一份用心，都成为好品质的底气。',bg='#173B63',fg='#C5D6E8',
+                 font=('Microsoft YaHei UI',9)).pack(anchor='w',pady=(5,0))
+        main=ttk.Frame(self,padding=(14,12)); main.pack(fill='both',expand=True)
         # 上方内容按实际宽度从左向右排列：库存表格后面紧接设置栏，不把设置栏推到窗口最右端。
         top=ttk.Frame(main); top.pack(side='top',anchor='nw',fill='x')
         left=ttk.Frame(top); left.pack(side='left',anchor='nw')
@@ -449,9 +453,10 @@ class App(tk.Tk):
         messagebox.showinfo('完成','库存修改成功，操作记录已保存。',parent=self)
 
     def build_settings(self,parent):
-        ttk.Button(parent,text='增加物料',command=self.add_material,width=19).pack(fill='x',pady=4)
+        # 设置区按钮采用更紧凑的尺寸，避免视觉上过于拥挤。
+        ttk.Button(parent,text='增加物料',command=self.add_material,width=17,style='Small.TButton').pack(fill='x',pady=3)
+        ttk.Button(parent,text='增加类目',command=self.toggle_add_category,width=17,style='Small.TButton').pack(fill='x',pady=3)
 
-        ttk.Button(parent,text='增加类目',command=self.toggle_add_category,width=19).pack(fill='x',pady=4)
         self.category_add_panel=ttk.LabelFrame(parent,text='增加类目',padding=5)
         ttk.Label(self.category_add_panel,text='选择物料').pack(anchor='w')
         with connect() as c:
@@ -461,11 +466,11 @@ class App(tk.Tk):
         self.category_add_combo.pack(fill='x',pady=(2,4))
         self.category_add_combo.bind('<<ComboboxSelected>>',self.category_add_material_changed)
         self.category_add_entry=ttk.Entry(self.category_add_panel)
-        self.category_add_save=ttk.Button(self.category_add_panel,text='添加类目',command=self.save_category_from_panel)
+        self.category_add_save=ttk.Button(self.category_add_panel,text='添加类目',command=self.save_category_from_panel,style='Small.TButton')
         self.category_add_panel.pack_forget()
 
-        ttk.Button(parent,text='删除物料',command=self.delete_material,width=19).pack(fill='x',pady=4)
-        ttk.Button(parent,text='删除类目',command=self.toggle_delete_category,width=19).pack(fill='x',pady=4)
+        ttk.Button(parent,text='删除物料',command=self.delete_material,width=17,style='Small.TButton').pack(fill='x',pady=3)
+        ttk.Button(parent,text='删除类目',command=self.toggle_delete_category,width=17,style='Small.TButton').pack(fill='x',pady=3)
         self.category_delete_panel=ttk.LabelFrame(parent,text='删除类目',padding=5)
         ttk.Label(self.category_delete_panel,text='选择物料').pack(anchor='w')
         self.delete_material_combo=ttk.Combobox(self.category_delete_panel,state='readonly',width=18)
@@ -474,14 +479,20 @@ class App(tk.Tk):
         ttk.Label(self.category_delete_panel,text='选择类目').pack(anchor='w')
         self.delete_category_combo=ttk.Combobox(self.category_delete_panel,state='readonly',width=18)
         self.delete_category_combo.pack(fill='x',pady=(2,4))
-        ttk.Button(self.category_delete_panel,text='确认删除类目',command=self.confirm_delete_category).pack(fill='x',pady=(2,0))
+        ttk.Button(self.category_delete_panel,text='确认删除类目',command=self.confirm_delete_category,style='Small.TButton').pack(fill='x',pady=(2,0))
         self.category_delete_panel.pack_forget()
 
         for text,cmd in [('显示所有库存',self.show_all_stock),('立即备份数据库',self.backup),('恢复数据库备份',self.restore)]:
-            ttk.Button(parent,text=text,command=cmd,width=19).pack(fill='x',pady=4)
-        ttk.Separator(parent).pack(fill='x',pady=9)
-        ttk.Label(parent,text='数据库位置',wraplength=175).pack(anchor='w')
-        ttk.Label(parent,text=str(DB_PATH),wraplength=175,foreground='#666').pack(anchor='w')
+            ttk.Button(parent,text=text,command=cmd,width=17,style='Small.TButton').pack(fill='x',pady=3)
+
+        ttk.Separator(parent).pack(fill='x',pady=8)
+        db_card=tk.Frame(parent,bg='#F2F6FB',highlightthickness=1,highlightbackground='#E0E8F1')
+        db_card.pack(fill='x',pady=(2,0))
+        tk.Label(db_card,text='数据库存储位置',bg='#F2F6FB',fg='#315B91',
+                 font=('Microsoft YaHei UI',9,'bold')).pack(anchor='w',padx=8,pady=(7,3))
+        tk.Label(db_card,text=str(DB_PATH),bg='#F2F6FB',fg='#5E6E80',
+                 font=('Microsoft YaHei UI',8),justify='left',anchor='w',
+                 wraplength=155).pack(fill='x',padx=8,pady=(0,8))
 
     def toggle_add_category(self):
         if self.category_add_panel.winfo_manager():
