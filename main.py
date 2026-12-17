@@ -430,18 +430,48 @@ class App(tk.Tk):
         messagebox.showinfo('完成',f'已为“{material_name}”增加类目“{name}”。',parent=self)
 
     def toggle_delete_category(self):
-        if self.category_delete_panel.winfo_manager():
-            self.category_delete_panel.pack_forget()
-            return
-        self.category_add_panel.pack_forget()
+        # 使用独立弹窗承载两个联动下拉框，避免设置栏空间不足导致面板被挤出可视区域。
+        if getattr(self, 'category_delete_window', None) is not None:
+            try:
+                if self.category_delete_window.winfo_exists():
+                    self.category_delete_window.lift()
+                    return
+            except tk.TclError:
+                pass
+
         with connect() as c:
             materials=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
+        if not materials:
+            messagebox.showinfo('提示','暂无可选择的物料。',parent=self)
+            return
+
         self.delete_material_ids={m['name']:m['id'] for m in materials}
-        self.delete_material_combo['values']=list(self.delete_material_ids)
-        self.delete_material_combo.set('')
-        self.delete_category_combo['values']=[]
-        self.delete_category_combo.set('')
-        self.category_delete_panel.pack(fill='x',pady=(0,5))
+        self.delete_category_ids={}
+        win=tk.Toplevel(self)
+        self.category_delete_window=win
+        win.title('删除类目')
+        win.transient(self)
+        win.resizable(False,False)
+        win.grab_set()
+
+        body=ttk.Frame(win,padding=16)
+        body.pack(fill='both',expand=True)
+        ttk.Label(body,text='选择物料').pack(anchor='w')
+        self.delete_material_combo=ttk.Combobox(
+            body,state='readonly',width=28,values=list(self.delete_material_ids)
+        )
+        self.delete_material_combo.pack(fill='x',pady=(4,12))
+        self.delete_material_combo.bind('<<ComboboxSelected>>',self.delete_material_selected)
+
+        ttk.Label(body,text='选择类目').pack(anchor='w')
+        self.delete_category_combo=ttk.Combobox(body,state='readonly',width=28,values=[])
+        self.delete_category_combo.pack(fill='x',pady=(4,14))
+        ttk.Button(body,text='确认删除类目',command=self.confirm_delete_category).pack(fill='x')
+
+        win.update_idletasks()
+        x=self.winfo_rootx()+(self.winfo_width()-win.winfo_reqwidth())//2
+        y=self.winfo_rooty()+(self.winfo_height()-win.winfo_reqheight())//2
+        win.geometry(f'+{max(0,x)}+{max(0,y)}')
 
     def delete_material_selected(self,event=None):
         mid=self.delete_material_ids.get(self.delete_material_combo.get())
@@ -451,24 +481,32 @@ class App(tk.Tk):
         self.delete_category_combo.set('')
 
     def confirm_delete_category(self):
+        material_name=self.delete_material_combo.get()
         name=self.delete_category_combo.get()
         cat_id=getattr(self,'delete_category_ids',{}).get(name)
-        if not cat_id:
-            messagebox.showwarning('提示','请先选择物料和类目',parent=self); return
+        if not material_name or not cat_id:
+            messagebox.showwarning('提示','请先选择物料和类目',parent=self.category_delete_window)
+            return
         with connect() as c:
             cat=c.execute('SELECT stock FROM categories WHERE id=?',(cat_id,)).fetchone()
         if not cat:
-            messagebox.showwarning('提示','该类目已不存在，请重新选择',parent=self); return
+            messagebox.showwarning('提示','该类目已不存在，请重新选择',parent=self.category_delete_window)
+            return
         if float(cat['stock'])!=0:
-            messagebox.showwarning('不能删除','该类目库存不为 0，请先处理库存。',parent=self); return
-        if not messagebox.askyesno('确认删除',f'确定删除类目“{name}”吗？',parent=self):
+            messagebox.showwarning('不能删除','该类目库存不为 0，请先处理库存。',parent=self.category_delete_window)
+            return
+        if not messagebox.askyesno('确认删除',f'确定删除物料“{material_name}”下的类目“{name}”吗？',parent=self.category_delete_window):
             return
         with connect() as c:
             c.execute('DELETE FROM categories WHERE id=?',(cat_id,))
-        self.category_delete_panel.pack_forget()
+        win=self.category_delete_window
+        self.category_delete_window=None
+        win.grab_release()
+        win.destroy()
         self.rebuild_stock()
+        self.refresh_logs()
         messagebox.showinfo('完成',f'类目“{name}”已删除。',parent=self)
-
+        
     def choose_material(self,title='选择物料'):
         with connect() as c: rows=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
         if not rows: messagebox.showinfo('提示','暂无物料'); return None
