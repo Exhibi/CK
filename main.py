@@ -1,10 +1,11 @@
-import csv, hashlib, os, secrets, shutil, sqlite3, sys, tkinter as tk
+import csv, hashlib, os, secrets, shutil, sqlite3, tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog, filedialog
 
 APP_NAME = '仓库管理系统'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
+FONT = ('Microsoft YaHei UI', 10)
 
 def data_dir():
     root = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'CKWarehouse'
@@ -23,17 +24,25 @@ def connect():
 
 def init_db():
     with connect() as c:
-        c.executescript('''
+        c.executescript("""
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT UNIQUE NOT NULL,salt TEXT NOT NULL,password_hash TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,unit TEXT NOT NULL,stock REAL NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,created_at TEXT NOT NULL,material_id INTEGER,material_name TEXT NOT NULL,operation TEXT NOT NULL,quantity REAL NOT NULL,before_stock REAL NOT NULL,after_stock REAL NOT NULL,operator TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',FOREIGN KEY(material_id) REFERENCES materials(id));
+        CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY,material_id INTEGER NOT NULL,name TEXT NOT NULL,stock REAL NOT NULL DEFAULT 0,created_at TEXT NOT NULL,UNIQUE(material_id,name),FOREIGN KEY(material_id) REFERENCES materials(id));
+        CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,created_at TEXT NOT NULL,material_id INTEGER,material_name TEXT NOT NULL,category_name TEXT NOT NULL DEFAULT '',operation TEXT NOT NULL,quantity REAL NOT NULL,before_stock REAL NOT NULL,after_stock REAL NOT NULL,operator TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',FOREIGN KEY(material_id) REFERENCES materials(id));
         CREATE INDEX IF NOT EXISTS idx_logs_date ON logs(created_at);
-        ''')
+        """)
+        cols = [r['name'] for r in c.execute('PRAGMA table_info(logs)')]
+        if 'category_name' not in cols:
+            c.execute("ALTER TABLE logs ADD COLUMN category_name TEXT NOT NULL DEFAULT ''")
+        now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         if c.execute('SELECT COUNT(*) FROM materials').fetchone()[0] == 0:
-            now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            c.executemany('INSERT INTO materials(name,unit,stock,created_at) VALUES(?,?,0,?)',[(n,u,now) for n,u in DEFAULT_ITEMS])
-        # 兼容旧版本：把原管理员账号的密码凭据迁移为单一系统密码，不再要求账号。
+            c.executemany('INSERT INTO materials(name,unit,stock,created_at) VALUES(?,?,0,?)', [(n,u,now) for n,u in DEFAULT_ITEMS])
+        # 将旧版每种物料的库存迁移到“未分类”，后续可在设置中新增/重命名类目。
+        for m in c.execute('SELECT id,stock FROM materials WHERE active=1').fetchall():
+            if not c.execute('SELECT 1 FROM categories WHERE material_id=? LIMIT 1',(m['id'],)).fetchone():
+                c.execute('INSERT INTO categories(material_id,name,stock,created_at) VALUES(?,?,?,?)',(m['id'],'未分类',m['stock'],now))
+        # 兼容旧版本管理员密码。
         if not c.execute("SELECT 1 FROM settings WHERE key='admin_salt'").fetchone():
             old=c.execute('SELECT salt,password_hash FROM users ORDER BY id LIMIT 1').fetchone()
             if old:
@@ -41,195 +50,387 @@ def init_db():
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)",(old['password_hash'],))
 
 def hash_password(password,salt):
-    # salt 以十六进制字符串保存到 SQLite，计算时必须还原为 bytes。
     salt_bytes=bytes.fromhex(salt) if isinstance(salt,str) else salt
     return hashlib.pbkdf2_hmac('sha256',password.encode('utf-8'),salt_bytes,240000).hex()
 
-def verify_password(password,row):
-    return secrets.compare_digest(hash_password(password,row['salt']),row['password_hash'])
-
 class App(tk.Tk):
     def __init__(self):
-        super().__init__(); self.title(APP_NAME+' V1.0'); self.geometry('1120x720'); self.minsize(900,600)
-        self.operator=''; self.style=ttk.Style(self); self.style.configure('Treeview',rowheight=30,font=('Microsoft YaHei UI',10)); self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',10,'bold'))
-        init_db(); self.login()
+        super().__init__()
+        self.title(APP_NAME+' V1.1')
+        self.geometry('1500x920')
+        self.minsize(1120,720)
+        self.operator=''
+        self.rows=[]
+        self.checked=False
+        self.style=ttk.Style(self)
+        self.style.configure('Treeview',rowheight=27,font=FONT)
+        self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',10,'bold'))
+        init_db()
+        self.login()
+
     def login(self):
         for w in self.winfo_children(): w.destroy()
         frame=ttk.Frame(self,padding=35); frame.place(relx=.5,rely=.45,anchor='center')
-        ttk.Label(frame,text=APP_NAME,font=('Microsoft YaHei UI',22,'bold')).pack(pady=(0,18))
+        ttk.Label(frame,text=APP_NAME+' V1.1',font=('Microsoft YaHei UI',22,'bold')).pack(pady=(0,18))
         with connect() as c:
             salt=c.execute("SELECT value FROM settings WHERE key='admin_salt'").fetchone()
-            password_hash=c.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
-        if not salt or not password_hash:
+            ph=c.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
+        if not salt or not ph:
             ttk.Label(frame,text='首次使用，请设置系统密码').pack(pady=5)
             ttk.Label(frame,text='设置密码（至少 8 位）').pack(anchor='w')
-            pwd=ttk.Entry(frame,width=32,show='*'); pwd.pack(pady=6); pwd.focus_set()
+            pwd=ttk.Entry(frame,width=32,show='*'); pwd.pack(pady=6)
             ttk.Label(frame,text='再次确认密码').pack(anchor='w')
             confirm=ttk.Entry(frame,width=32,show='*'); confirm.pack(pady=6)
-            def save_password():
-                try:
-                    value=pwd.get(); repeated=confirm.get()
-                    if len(value)<8:
-                        messagebox.showwarning('提示','密码至少需要 8 位',parent=self); return
-                    if value!=repeated:
-                        messagebox.showwarning('提示','两次输入的密码不一致',parent=self); return
-                    new_salt=secrets.token_hex(16)
-                    new_hash=hash_password(value,new_salt)
-                    with connect() as c:
-                        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_salt',?)",(new_salt,))
-                        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)",(new_hash,))
-                    self.operator='管理员'
-                    messagebox.showinfo('设置成功','系统密码已设置。',parent=self)
-                    self.show_main()
-                except Exception as exc:
-                    messagebox.showerror('设置失败',f'无法保存密码：{exc}',parent=self)
-            ttk.Button(frame,text='设置密码并进入系统',command=save_password).pack(fill='x',pady=12)
-            confirm.bind('<Return>',lambda e:save_password())
+            def save():
+                value=pwd.get()
+                if len(value)<8: messagebox.showwarning('提示','密码至少需要 8 位',parent=self); return
+                if value!=confirm.get(): messagebox.showwarning('提示','两次输入的密码不一致',parent=self); return
+                s=secrets.token_hex(16); h=hash_password(value,s)
+                with connect() as c:
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_salt',?)",(s,))
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)",(h,))
+                self.operator='管理员'; self.show_main()
+            ttk.Button(frame,text='设置密码并进入系统',command=save).pack(fill='x',pady=12)
+            confirm.bind('<Return>',lambda e:save())
         else:
             ttk.Label(frame,text='请输入系统密码').pack(anchor='w')
             pwd=ttk.Entry(frame,width=32,show='*'); pwd.pack(pady=8); pwd.focus_set()
             def go():
-                try:
-                    value=pwd.get()
-                    if not value:
-                        messagebox.showwarning('提示','请输入密码',parent=self); return
-                    if secrets.compare_digest(hash_password(value,salt['value']),password_hash['value']):
-                        self.operator='管理员'; self.show_main()
-                    else:
-                        messagebox.showerror('登录失败','密码错误，请重新输入。',parent=self)
-                        pwd.delete(0,'end'); pwd.focus_set()
-                except Exception as exc:
-                    messagebox.showerror('登录失败',f'登录时发生错误：{exc}',parent=self)
+                if secrets.compare_digest(hash_password(pwd.get(),salt['value']),ph['value']):
+                    self.operator='管理员'; self.show_main()
+                else:
+                    messagebox.showerror('登录失败','密码错误，请重新输入。',parent=self)
+                    pwd.delete(0,'end'); pwd.focus_set()
             ttk.Button(frame,text='登录',command=go).pack(fill='x',pady=12)
             pwd.bind('<Return>',lambda e:go())
+
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        top=ttk.Frame(self,padding=12); top.pack(fill='x')
-        ttk.Label(top,text='仓库管理系统',font=('Microsoft YaHei UI',19,'bold')).pack(side='left')
-        ttk.Label(top,text='当前用户：管理员').pack(side='right')
-        tabs=ttk.Notebook(self); tabs.pack(fill='both',expand=True,padx=12,pady=8)
-        self.stock_tab=ttk.Frame(tabs,padding=10); self.log_tab=ttk.Frame(tabs,padding=10); self.settings_tab=ttk.Frame(tabs,padding=10)
-        tabs.add(self.stock_tab,text='库存管理'); tabs.add(self.log_tab,text='操作记录'); tabs.add(self.settings_tab,text='设置 / 备份')
-        self.build_stock(); self.build_logs(); self.build_settings(); self.refresh_all()
+        title=ttk.Frame(self,padding=(10,7)); title.pack(fill='x')
+        ttk.Label(title,text=APP_NAME+' V1.1',font=('Microsoft YaHei UI',18,'bold')).pack()
+        main=ttk.Frame(self,padding=(10,4)); main.pack(fill='both',expand=True)
+        left=ttk.Frame(main); left.pack(side='left',fill='both',expand=True)
+        right=ttk.LabelFrame(main,text='设置',padding=8); right.pack(side='right',fill='y',padx=(10,0))
+        self.stock_area=ttk.Frame(left); self.stock_area.pack(fill='x')
+        self.build_stock()
+        self.build_settings(right)
+        self.log_area=ttk.LabelFrame(left,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
+        self.build_logs()
+        self.refresh_all()
+
+    def invalidate_check(self,*_):
+        self.checked=False
+        if hasattr(self,'confirm_btn'): self.confirm_btn.state(['disabled'])
+
     def build_stock(self):
-        bar=ttk.Frame(self.stock_tab); bar.pack(fill='x',pady=(0,8))
-        ttk.Button(bar,text='入库',command=lambda:self.stock_action('入库')).pack(side='left',padx=3)
-        ttk.Button(bar,text='出库',command=lambda:self.stock_action('出库')).pack(side='left',padx=3)
-        ttk.Button(bar,text='库存调整',command=lambda:self.stock_action('库存调整')).pack(side='left',padx=3)
-        ttk.Button(bar,text='刷新',command=self.refresh_stock).pack(side='right',padx=3)
-        cols=('id','name','unit','stock'); self.stock_tree=ttk.Treeview(self.stock_tab,columns=cols,show='headings')
-        for col,title,width in [('id','编号',70),('name','物料名称',300),('unit','单位',150),('stock','当前库存',180)]: self.stock_tree.heading(col,text=title); self.stock_tree.column(col,width=width,anchor='center')
-        self.stock_tree.pack(fill='both',expand=True)
-        ttk.Label(self.stock_tab,text='提示：库存数量支持小数；所有确认的库存变动都会自动写入操作记录。',foreground='#555').pack(anchor='w',pady=8)
-    def selected_material(self):
-        s=self.stock_tree.selection()
-        if not s: messagebox.showinfo('提示','请先选择一项物料'); return None
-        return self.stock_tree.item(s[0])['values']
-    def stock_action(self,op):
-        row=self.selected_material()
-        if not row:return
-        mid,name,unit,stock=row
-        win=tk.Toplevel(self); win.title(op); win.resizable(False,False); win.transient(self); win.grab_set()
-        f=ttk.Frame(win,padding=18); f.pack()
-        ttk.Label(f,text=f'{name}（单位：{unit}）').grid(row=0,column=0,columnspan=2,pady=6)
-        ttk.Label(f,text='数量').grid(row=1,column=0,sticky='e',padx=6,pady=6); qty=ttk.Entry(f,width=22); qty.grid(row=1,column=1,pady=6)
-        ttk.Label(f,text='备注').grid(row=2,column=0,sticky='e',padx=6,pady=6); note=ttk.Entry(f,width=22); note.grid(row=2,column=1,pady=6)
-        def save():
-            try: amount=float(qty.get())
-            except ValueError: messagebox.showwarning('提示','请输入有效数字'); return
-            if (amount<0 if op=='库存调整' else amount<=0): messagebox.showwarning('提示','库存调整不能小于 0；入库和出库数量必须大于 0'); return
+        headers=['物料','类目','库存','入库','出库','改后库存']
+        widths=[18,16,12,12,12,14]
+        for j,(h,w) in enumerate(zip(headers,widths)):
+            ttk.Label(self.stock_area,text=h,anchor='center',font=('Microsoft YaHei UI',10,'bold'),width=w,relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
+        self.rows=[]
+        with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
+        for i,m in enumerate(materials,1):
+            row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
+            ttk.Label(self.stock_area,text=f"{m['name']}（{m['unit']}）",anchor='w',relief='groove',padding=5,width=18).grid(row=i,column=0,sticky='nsew')
+            cats=self.get_categories(m['id'])
+            values=[x['name'] for x in cats] or ['暂无类目']
+            cb=ttk.Combobox(self.stock_area,state='readonly',values=values,width=14)
+            cb.grid(row=i,column=1,sticky='ew',ipady=3,padx=1,pady=1)
+            if values: cb.current(0)
+            stock=ttk.Label(self.stock_area,text='0',anchor='center',relief='groove',width=12,padding=5)
+            stock.grid(row=i,column=2,sticky='nsew')
+            inbound=ttk.Entry(self.stock_area,width=12,justify='center')
+            inbound.grid(row=i,column=3,sticky='ew',padx=1,pady=1)
+            outbound=ttk.Entry(self.stock_area,width=12,justify='center')
+            outbound.grid(row=i,column=4,sticky='ew',padx=1,pady=1)
+            after=ttk.Label(self.stock_area,text='—',anchor='center',relief='groove',width=14,padding=5)
+            after.grid(row=i,column=5,sticky='nsew')
+            row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
+            cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
+            inbound.bind('<KeyRelease>',self.invalidate_check); outbound.bind('<KeyRelease>',self.invalidate_check)
+            self.rows.append(row)
+        for j in range(6): self.stock_area.grid_columnconfigure(j,weight=1)
+        actions=ttk.Frame(self.stock_area); actions.grid(row=len(materials)+1,column=0,columnspan=6,sticky='e',pady=8)
+        ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=5)
+        self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
+        self.confirm_btn.pack(side='left',padx=5); self.confirm_btn.state(['disabled'])
+        ttk.Label(actions,text='必须先检查通过，才能确认修改',foreground='#666').pack(side='left',padx=10)
+
+    def get_categories(self,mid):
+        with connect() as c: return c.execute('SELECT * FROM categories WHERE material_id=? ORDER BY id',(mid,)).fetchall()
+
+    def category_changed(self,row):
+        self.invalidate_check()
+        self.update_row_stock(row)
+
+    def update_row_stock(self,row):
+        name=row['combo'].get()
+        with connect() as c:
+            cat=c.execute('SELECT stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],name)).fetchone()
+        stock=float(cat['stock']) if cat else 0
+        row['category_name']=name if cat else ''
+        row['category_stock']=stock
+        row['stock_label'].config(text=f'{stock:g}')
+        self.calculate_row(row)
+
+    def calculate_row(self,row):
+        try:
+            a=float(row['in_entry'].get() or 0); b=float(row['out_entry'].get() or 0)
+            value=row.get('category_stock',0)+a-b
+            row['after_label'].config(text=f'{value:g} {row["unit"]}')
+        except ValueError: row['after_label'].config(text='输入有误')
+
+    def check_changes(self):
+        shortages=[]; invalid=[]; any_change=False
+        for row in self.rows:
+            row['after_label'].config(text='—')
+            cat=row['category_name'] if 'category_name' in row else row['combo'].get()
+            if not cat or cat=='暂无类目': continue
+            try:
+                incoming=float(row['in_entry'].get() or 0); outgoing=float(row['out_entry'].get() or 0)
+                if incoming<0 or outgoing<0: raise ValueError()
+            except ValueError:
+                invalid.append(row['name']); continue
+            if incoming or outgoing: any_change=True
+            before=row.get('category_stock',0); after=before+incoming-outgoing
+            row['after_label'].config(text=f'{after:g} {row["unit"]}')
+            if outgoing>before+incoming:
+                shortages.append((row['name'],cat,before,incoming,outgoing,outgoing-before-incoming,row['unit']))
+        if invalid:
+            messagebox.showwarning('输入错误','以下物料的入库/出库数量不是有效的非负数字：\n'+'、'.join(invalid),parent=self)
+            self.invalidate_check(); return
+        if not any_change:
+            messagebox.showinfo('检查结果','没有填写任何入库或出库数量。',parent=self)
+            self.invalidate_check(); return
+        if shortages:
+            lines=['以下物料库存不足：','']
+            for n,cat,b,i,o,miss,u in shortages: lines.append(f'{n} / {cat}：当前 {b:g}{u}，入库 {i:g}{u}，需要出库 {o:g}{u}，缺少 {miss:g}{u}')
+            messagebox.showerror('库存不足','\n'.join(lines),parent=self)
+            self.invalidate_check(); return
+        self.checked=True
+        self.confirm_btn.state(['!disabled'])
+        messagebox.showinfo('检查通过','库存检查通过，可以点击“确认修改”提交。',parent=self)
+
+    def confirm_changes(self):
+        if not self.checked:
+            messagebox.showwarning('提示','请先点击“检查”并通过检查。',parent=self); return
+        changes=[]
+        for row in self.rows:
+            try: incoming=float(row['in_entry'].get() or 0); outgoing=float(row['out_entry'].get() or 0)
+            except ValueError: self.invalidate_check(); messagebox.showwarning('提示','数量已变化，请重新检查。'); return
+            if incoming or outgoing:
+                changes.append((row,incoming,outgoing))
+        if not changes: self.invalidate_check(); return
+        try:
             with connect() as c:
-                m=c.execute('SELECT * FROM materials WHERE id=? AND active=1',(mid,)).fetchone()
-                before=float(m['stock']); after=before+amount if op=='入库' else before-amount if op=='出库' else amount
-                if op=='库存调整':
-                    if amount<0: messagebox.showwarning('提示','库存不能为负数'); return
-                    delta=after-before
-                else: delta=amount if op=='入库' else -amount
-                if after<0: messagebox.showwarning('库存不足',f'当前库存：{before:g} {unit}'); return
-                c.execute('UPDATE materials SET stock=? WHERE id=?',(after,mid))
-                c.execute('INSERT INTO logs(created_at,material_id,material_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?)',(datetime.now().strftime('%Y-%m-%d %H:%M:%S'),mid,name,op,abs(delta),before,after,self.operator,note.get().strip()))
-            win.destroy(); self.refresh_all()
-        ttk.Button(f,text='确认',command=save).grid(row=3,column=0,columnspan=2,pady=12)
-    def build_logs(self):
-        bar=ttk.Frame(self.log_tab); bar.pack(fill='x',pady=(0,8))
-        ttk.Label(bar,text='物料筛选').pack(side='left'); self.log_filter=ttk.Entry(bar,width=18); self.log_filter.pack(side='left',padx=5)
-        ttk.Button(bar,text='查询',command=self.refresh_logs).pack(side='left'); ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right')
-        cols=('time','material','op','qty','before','after','operator','note'); self.log_tree=ttk.Treeview(self.log_tab,columns=cols,show='headings')
-        headers=[('time','时间',155),('material','物料',140),('op','操作',100),('qty','变动数量',100),('before','修改前',100),('after','修改后',100),('operator','操作人',110),('note','备注',220)]
-        for c,t,w in headers:self.log_tree.heading(c,text=t);self.log_tree.column(c,width=w,anchor='center')
-        self.log_tree.pack(fill='both',expand=True)
-    def build_settings(self):
-        f=ttk.Frame(self.settings_tab); f.pack(anchor='nw',fill='x')
-        ttk.Button(f,text='新增物料',command=self.add_material).pack(side='left',padx=4,pady=4)
-        ttk.Button(f,text='修改选中物料名称/单位',command=self.edit_material).pack(side='left',padx=4,pady=4)
-        ttk.Button(f,text='删除选中物料',command=self.delete_material).pack(side='left',padx=4,pady=4)
-        ttk.Button(f,text='立即备份数据库',command=self.backup).pack(side='left',padx=4,pady=4)
-        ttk.Button(f,text='恢复数据库备份',command=self.restore).pack(side='left',padx=4,pady=4)
-        ttk.Label(self.settings_tab,text=f'数据库位置：{DB_PATH}',wraplength=900).pack(anchor='w',pady=18)
-        ttk.Label(self.settings_tab,text='建议定期将备份复制到 U 盘或其他磁盘。卸载程序不会自动删除本地数据库。',foreground='#555').pack(anchor='w')
+                # 写入前再次核对数据库库存；任意一项不足则整批取消。
+                shortage=[]
+                for row,inc,out in changes:
+                    cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
+                    if not cat or out>float(cat['stock'])+inc:
+                        shortage.append((row,cat,inc,out))
+                if shortage:
+                    self.invalidate_check()
+                    messagebox.showerror('库存已变化','检查后库存发生变化或库存不足，请重新检查。',parent=self)
+                    self.refresh_all(); return
+                now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                for row,inc,out in changes:
+                    cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
+                    before=float(cat['stock']); after=before+inc-out
+                    c.execute('UPDATE categories SET stock=? WHERE id=?',(after,cat['id']))
+                    if inc:
+                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'入库',inc,before,before+inc,self.operator,''))
+                        before=before+inc
+                    if out:
+                        c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(now,row['material_id'],row['name'],row['combo'].get(),'出库',out,before,after,self.operator,''))
+        except Exception as exc:
+            messagebox.showerror('修改失败',f'本次库存修改未完成：{exc}',parent=self); return
+        for row,_,_ in changes:
+            row['in_entry'].delete(0,'end'); row['out_entry'].delete(0,'end')
+        self.checked=False; self.confirm_btn.state(['disabled'])
+        self.refresh_all()
+        messagebox.showinfo('完成','库存修改成功，操作记录已保存。',parent=self)
+
+    def build_settings(self,parent):
+        buttons=[
+            ('增加物料',self.add_material),('增加类目',self.add_category),
+            ('删除物料',self.delete_material),('删除类目',self.delete_category),
+            ('修改库存',self.adjust_stock),('显示库存',self.refresh_stock),
+            ('立即备份数据库',self.backup),('恢复数据库备份',self.restore)]
+        for text,cmd in buttons: ttk.Button(parent,text=text,command=cmd,width=19).pack(fill='x',pady=4)
+        ttk.Separator(parent).pack(fill='x',pady=9)
+        ttk.Label(parent,text='数据库位置',wraplength=175).pack(anchor='w')
+        ttk.Label(parent,text=str(DB_PATH),wraplength=175,foreground='#666').pack(anchor='w')
+
+    def choose_material(self,title='选择物料'):
+        with connect() as c: rows=c.execute('SELECT id,name FROM materials WHERE active=1 ORDER BY id').fetchall()
+        if not rows: messagebox.showinfo('提示','暂无物料'); return None
+        win=tk.Toplevel(self); win.title(title); win.transient(self); win.grab_set()
+        v=tk.StringVar(value=rows[0]['name'])
+        ttk.Label(win,text='物料').pack(padx=15,pady=(15,4))
+        cb=ttk.Combobox(win,state='readonly',textvariable=v,values=[r['name'] for r in rows],width=25); cb.pack(padx=15)
+        result={}
+        def ok(): result['id']=next(r['id'] for r in rows if r['name']==v.get()); win.destroy()
+        ttk.Button(win,text='确定',command=ok).pack(pady=12)
+        self.wait_window(win)
+        return result.get('id')
+
     def add_material(self):
-        n=simpledialog.askstring('新增物料','物料名称：',parent=self); u=simpledialog.askstring('新增物料','库存单位：',parent=self)
-        if not n or not u:return
+        n=simpledialog.askstring('增加物料','请输入物料名称：',parent=self)
+        if not n:return
+        u=simpledialog.askstring('增加物料','请输入库存单位（如卷、米、个）：',parent=self)
+        if not u:return
         try:
             with connect() as c:c.execute('INSERT INTO materials(name,unit,stock,created_at) VALUES(?,?,0,?)',(n.strip(),u.strip(),datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
-        except sqlite3.IntegrityError:messagebox.showerror('错误','物料名称已存在');return
-        self.refresh_all()
-    def edit_material(self):
-        r=self.selected_material()
-        if not r:return
-        n=simpledialog.askstring('修改物料','物料名称：',initialvalue=r[1],parent=self); u=simpledialog.askstring('修改物料','单位：',initialvalue=r[2],parent=self)
-        if not n or not u:return
+        except sqlite3.IntegrityError: messagebox.showerror('错误','物料名称已存在'); return
+        self.rebuild_stock()
+
+    def add_category(self):
+        mid=self.choose_material('为哪个物料增加类目？')
+        if not mid:return
+        with connect() as c: m=c.execute('SELECT name FROM materials WHERE id=?',(mid,)).fetchone()
+        name=simpledialog.askstring('增加类目',f'请输入“{m["name"]}”的类目名称（如5A、6A、10A）：',parent=self)
+        if not name:return
         try:
-            with connect() as c:c.execute('UPDATE materials SET name=?,unit=? WHERE id=?',(n.strip(),u.strip(),r[0]))
-        except sqlite3.IntegrityError:messagebox.showerror('错误','物料名称已存在');return
-        self.refresh_all()
+            with connect() as c:c.execute('INSERT INTO categories(material_id,name,stock,created_at) VALUES(?,?,0,?)',(mid,name.strip(),datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
+        except sqlite3.IntegrityError: messagebox.showerror('错误','该物料下已存在此类目'); return
+        self.rebuild_stock(); self.refresh_logs()
+
     def delete_material(self):
-        r=self.selected_material()
-        if not r:return
-        if float(r[3])!=0:messagebox.showwarning('不能删除','该物料库存不为 0，请先处理库存');return
-        if messagebox.askyesno('确认删除',f'确定删除物料“{r[1]}”吗？历史操作记录仍会保留。'):
-            with connect() as c:c.execute('UPDATE materials SET active=0 WHERE id=?',(r[0],))
-            self.refresh_all()
+        mid=self.choose_material('选择要删除的物料')
+        if not mid:return
+        with connect() as c:
+            m=c.execute('SELECT name FROM materials WHERE id=?',(mid,)).fetchone()
+            total=c.execute('SELECT COALESCE(SUM(stock),0) FROM categories WHERE material_id=?',(mid,)).fetchone()[0]
+        if total!=0: messagebox.showwarning('不能删除','该物料仍有库存，请先处理库存。'); return
+        if messagebox.askyesno('确认删除',f'确定删除“{m["name"]}”及其类目吗？历史操作记录会保留。'):
+            with connect() as c:
+                c.execute('DELETE FROM categories WHERE material_id=?',(mid,))
+                c.execute('UPDATE materials SET active=0 WHERE id=?',(mid,))
+            self.rebuild_stock(); self.refresh_logs()
+
+    def delete_category(self):
+        mid=self.choose_material('选择物料')
+        if not mid:return
+        cats=self.get_categories(mid)
+        if not cats: messagebox.showinfo('提示','该物料没有类目'); return
+        name=simpledialog.askstring('删除类目','请输入要删除的类目名称：\n'+ '、'.join(x['name'] for x in cats),parent=self)
+        if not name:return
+        cat=next((x for x in cats if x['name']==name.strip()),None)
+        if not cat: messagebox.showwarning('提示','没有找到这个类目'); return
+        if cat['stock']!=0: messagebox.showwarning('不能删除','该类目库存不为 0，请先处理库存。'); return
+        if messagebox.askyesno('确认删除',f'确定删除类目“{name}”吗？'):
+            with connect() as c:c.execute('DELETE FROM categories WHERE id=?',(cat['id'],))
+            self.rebuild_stock()
+
+    def adjust_stock(self):
+        mid=self.choose_material('选择要调整库存的物料')
+        if not mid:return
+        cats=self.get_categories(mid)
+        if not cats: messagebox.showinfo('提示','请先增加类目'); return
+        names=[x['name'] for x in cats]
+        catname=simpledialog.askstring('选择类目','请输入类目名称：\n'+'、'.join(names),parent=self)
+        cat=next((x for x in cats if x['name']==catname),None)
+        if not cat:return
+        value=simpledialog.askfloat('修改库存',f'请输入 {catname} 的实际库存（{cat["stock"]:g}）：',minvalue=0,parent=self)
+        if value is None:return
+        before=float(cat['stock'])
+        with connect() as c:
+            c.execute('UPDATE categories SET stock=? WHERE id=?',(value,cat['id']))
+            c.execute('INSERT INTO logs(created_at,material_id,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?)',(datetime.now().strftime('%Y-%m-%d %H:%M:%S'),mid,self.material_name(mid),catname,'库存调整',abs(value-before),before,value,self.operator,'手动修改库存'))
+        self.refresh_all()
+
+    def material_name(self,mid):
+        with connect() as c:
+            r=c.execute('SELECT name FROM materials WHERE id=?',(mid,)).fetchone()
+        return r['name'] if r else ''
+
+    def build_logs(self):
+        bar=ttk.Frame(self.log_area); bar.pack(fill='x',pady=(0,6))
+        ttk.Label(bar,text='物料').pack(side='left')
+        with connect() as c: names=['全部物料']+[r['name'] for r in c.execute('SELECT name FROM materials WHERE active=1 ORDER BY id')]
+        self.log_material=ttk.Combobox(bar,state='readonly',values=names,width=16); self.log_material.current(0); self.log_material.pack(side='left',padx=5)
+        ttk.Label(bar,text='类目').pack(side='left')
+        self.log_category=ttk.Combobox(bar,state='readonly',values=['全部类目'],width=16); self.log_category.current(0); self.log_category.pack(side='left',padx=5)
+        self.log_material.bind('<<ComboboxSelected>>',self.log_material_changed)
+        self.log_category.bind('<<ComboboxSelected>>',lambda e:self.refresh_logs())
+        ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right')
+        cols=('time','material','category','op','qty','before','after','operator','note')
+        self.log_tree=ttk.Treeview(self.log_area,columns=cols,show='headings',height=8)
+        for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',130)]:
+            self.log_tree.heading(col,text=title); self.log_tree.column(col,width=width,anchor='center')
+        self.log_tree.pack(fill='both',expand=True)
+
+    def log_material_changed(self,event=None):
+        name=self.log_material.get()
+        with connect() as c:
+            if name=='全部物料': cats=[]
+            else: cats=[r['name'] for r in c.execute('SELECT c.name FROM categories c JOIN materials m ON m.id=c.material_id WHERE m.name=? ORDER BY c.id',(name,))]
+        self.log_category['values']=['全部类目']+cats
+        self.log_category.current(0)
+        self.refresh_logs()
+
+    def refresh_logs(self):
+        if not hasattr(self,'log_tree'): return
+        for x in self.log_tree.get_children(): self.log_tree.delete(x)
+        material=self.log_material.get() if hasattr(self,'log_material') else '全部物料'
+        category=self.log_category.get() if hasattr(self,'log_category') else '全部类目'
+        sql='SELECT * FROM logs WHERE 1=1'; args=[]
+        if material and material!='全部物料': sql+=' AND material_name=?'; args.append(material)
+        if category and category!='全部类目': sql+=' AND category_name=?'; args.append(category)
+        sql+=' ORDER BY id DESC LIMIT 3000'
+        with connect() as c: rows=c.execute(sql,args).fetchall()
+        for r in rows:
+            self.log_tree.insert('','end',values=(r['created_at'],r['material_name'],r['category_name'],r['operation'],f"{r['quantity']:g}",f"{r['before_stock']:g}",f"{r['after_stock']:g}",r['operator'],r['note']))
+
+    def refresh_stock(self):
+        for row in self.rows: self.update_row_stock(row)
+
+    def rebuild_stock(self):
+        for w in self.stock_area.winfo_children(): w.destroy()
+        self.build_stock(); self.refresh_stock(); self.invalidate_check()
+        if hasattr(self,'log_material'):
+            current=self.log_material.get()
+            with connect() as c: names=['全部物料']+[r['name'] for r in c.execute('SELECT name FROM materials WHERE active=1 ORDER BY id')]
+            self.log_material['values']=names
+            self.log_material.current(names.index(current) if current in names else 0)
+            self.log_material_changed()
+
+    def refresh_all(self):
+        self.refresh_stock(); self.refresh_logs()
+
     def auto_backup(self):
-        folder=data_dir()/'backups'
-        dest=folder/f'warehouse_auto_{datetime.now():%Y%m%d}.db'
+        dest=data_dir()/'backups'/f'warehouse_auto_{datetime.now():%Y%m%d}.db'
         if dest.exists(): return
         try:
             with connect() as c: c.execute('PRAGMA wal_checkpoint(FULL)')
             shutil.copy2(DB_PATH,dest)
-        except Exception as exc:
-            messagebox.showwarning('自动备份失败',f'自动备份未完成：{exc}')
+        except Exception as exc: messagebox.showwarning('自动备份失败',f'自动备份未完成：{exc}')
+
     def backup(self):
         dest=data_dir()/'backups'/f'warehouse_{datetime.now():%Y%m%d_%H%M%S}.db'
         with connect() as c: c.execute('PRAGMA wal_checkpoint(FULL)')
         shutil.copy2(DB_PATH,dest); messagebox.showinfo('备份完成',f'备份已保存：\n{dest}')
+
     def restore(self):
         src=filedialog.askopenfilename(title='选择数据库备份',filetypes=[('SQLite 数据库','*.db')])
         if not src:return
         if not messagebox.askyesno('确认恢复','恢复会覆盖当前库存和记录，建议先备份。继续吗？'):return
         try:
-            test=sqlite3.connect(src); test.execute('PRAGMA integrity_check'); test.close()
+            test=sqlite3.connect(src); result=test.execute('PRAGMA integrity_check').fetchone()[0]; test.close()
+            if result!='ok': raise ValueError('备份数据库完整性检查未通过')
             with connect() as c:c.execute('PRAGMA wal_checkpoint(FULL)')
             shutil.copy2(src,DB_PATH); messagebox.showinfo('恢复完成','数据库已恢复，请重新登录。'); self.login()
-        except Exception as e:messagebox.showerror('恢复失败',str(e))
+        except Exception as exc: messagebox.showerror('恢复失败',str(exc))
+
     def export_logs(self):
-        p=filedialog.asksaveasfilename(defaultextension='.csv',filetypes=[('CSV 文件','*.csv')],initialfile='仓库操作记录.csv')
-        if not p:return
-        with connect() as c: rows=c.execute('SELECT created_at,material_name,operation,quantity,before_stock,after_stock,operator,note FROM logs ORDER BY id DESC').fetchall()
-        with open(p,'w',newline='',encoding='utf-8-sig') as f:
-            w=csv.writer(f);w.writerow(['时间','物料','操作类型','变动数量','修改前库存','修改后库存','操作人','备注']);w.writerows([tuple(x) for x in rows])
+        path=filedialog.asksaveasfilename(defaultextension='.csv',filetypes=[('CSV 文件','*.csv')],initialfile='仓库操作记录.csv')
+        if not path:return
+        with connect() as c: rows=c.execute('SELECT created_at,material_name,category_name,operation,quantity,before_stock,after_stock,operator,note FROM logs ORDER BY id DESC').fetchall()
+        with open(path,'w',newline='',encoding='utf-8-sig') as f:
+            w=csv.writer(f); w.writerow(['时间','物料','类目','操作类型','数量','操作前库存','操作后库存','操作人','备注']); w.writerows([tuple(x) for x in rows])
         messagebox.showinfo('导出完成',f'已导出 {len(rows)} 条记录')
-    def refresh_stock(self):
-        for x in self.stock_tree.get_children():self.stock_tree.delete(x)
-        with connect() as c: rows=c.execute('SELECT id,name,unit,stock FROM materials WHERE active=1 ORDER BY id').fetchall()
-        for r in rows:self.stock_tree.insert('','end',values=(r['id'],r['name'],r['unit'],f"{r['stock']:g}"))
-    def refresh_logs(self):
-        for x in self.log_tree.get_children():self.log_tree.delete(x)
-        key=self.log_filter.get().strip()
-        with connect() as c: rows=c.execute('SELECT * FROM logs WHERE material_name LIKE ? ORDER BY id DESC LIMIT 2000',(f'%{key}%',)).fetchall()
-        for r in rows:self.log_tree.insert('','end',values=(r['created_at'],r['material_name'],r['operation'],f"{r['quantity']:g}",f"{r['before_stock']:g}",f"{r['after_stock']:g}",r['operator'],r['note']))
-    def refresh_all(self):self.refresh_stock();self.refresh_logs()
 
 if __name__=='__main__':
     App().mainloop()
