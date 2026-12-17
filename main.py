@@ -23,6 +23,18 @@ def connect():
     return con
 
 def init_db():
+    # 首次升级旧数据库前先做一份独立快照，避免迁移过程影响原始数据。
+    if DB_PATH.exists():
+        raw = sqlite3.connect(DB_PATH)
+        try:
+            has_categories = raw.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='categories'").fetchone()
+            if not has_categories:
+                snapshot = data_dir()/'backups'/f'warehouse_pre_v11_{datetime.now():%Y%m%d_%H%M%S}.db'
+                target = sqlite3.connect(snapshot)
+                raw.backup(target)
+                target.close()
+        finally:
+            raw.close()
     with connect() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
