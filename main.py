@@ -69,7 +69,7 @@ def hash_password(password,salt):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(APP_NAME+' V1.1')
+        self.title(APP_NAME+' V1.2')
         self.geometry('1500x920')
         self.minsize(1120,720)
         self.operator=''
@@ -84,7 +84,7 @@ class App(tk.Tk):
     def login(self):
         for w in self.winfo_children(): w.destroy()
         frame=ttk.Frame(self,padding=35); frame.place(relx=.5,rely=.45,anchor='center')
-        ttk.Label(frame,text=APP_NAME+' V1.1',font=('Microsoft YaHei UI',22,'bold')).pack(pady=(0,18))
+        ttk.Label(frame,text=APP_NAME+' V1.2',font=('Microsoft YaHei UI',22,'bold')).pack(pady=(0,18))
         with connect() as c:
             salt=c.execute("SELECT value FROM settings WHERE key='admin_salt'").fetchone()
             ph=c.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
@@ -241,15 +241,15 @@ class App(tk.Tk):
         if not changes: self.invalidate_check(); return
         try:
             with connect() as c:
-                # 写入前再次核对数据库库存；任意一项不足则整批取消。
+                # 写入前再次核对所选类目仍存在；允许库存变为负数。
                 shortage=[]
                 for row,inc,out in changes:
                     cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
-                    if not cat or out>float(cat['stock']):
+                    if not cat:
                         shortage.append((row,cat,inc,out))
                 if shortage:
                     self.invalidate_check()
-                    messagebox.showerror('库存已变化','检查后库存发生变化或库存不足，请重新检查。',parent=self)
+                    messagebox.showerror('库存已变化','所选类目已不存在，请刷新后重新检查。',parent=self)
                     self.refresh_all(); return
                 now=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                 for row,inc,out in changes:
@@ -273,7 +273,7 @@ class App(tk.Tk):
         buttons=[
             ('增加物料',self.add_material),('增加类目',self.add_category),
             ('删除物料',self.delete_material),('删除类目',self.delete_category),
-            ('修改库存',self.adjust_stock),('显示库存',self.refresh_stock),
+            ('显示所有库存',self.show_all_stock),
             ('立即备份数据库',self.backup),('恢复数据库备份',self.restore)]
         for text,cmd in buttons: ttk.Button(parent,text=text,command=cmd,width=19).pack(fill='x',pady=4)
         ttk.Separator(parent).pack(fill='x',pady=9)
