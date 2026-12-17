@@ -127,13 +127,16 @@ class App(tk.Tk):
         title=ttk.Frame(self,padding=(10,7)); title.pack(fill='x')
         ttk.Label(title,text=APP_NAME+' V1.2',font=('Microsoft YaHei UI',18,'bold')).pack()
         main=ttk.Frame(self,padding=(10,4)); main.pack(fill='both',expand=True)
-        left=ttk.Frame(main); left.pack(side='left',fill='both',expand=True)
-        right=ttk.LabelFrame(main,text='设置',padding=8); right.pack(side='right',fill='y',padx=(10,0))
-        # 库存表格按自身宽度显示，不再横向占满左侧区域；下方操作记录仍使用全部宽度。
+        # 上方区域先固定设置栏，再让库存表格占用剩余的必要宽度，避免设置栏被挤窄。
+        top=ttk.Frame(main); top.pack(side='top',fill='x',anchor='nw')
+        right=ttk.LabelFrame(top,text='设置',padding=8,width=190)
+        right.pack(side='right',fill='y',padx=(10,0))
+        right.pack_propagate(False)
+        left=ttk.Frame(top); left.pack(side='left',anchor='nw')
         self.stock_area=ttk.Frame(left); self.stock_area.pack(anchor='nw')
         self.build_stock()
         self.build_settings(right)
-        self.log_area=ttk.LabelFrame(left,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
+        self.log_area=ttk.LabelFrame(main,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
         self.build_logs()
         self.refresh_all()
 
@@ -154,7 +157,7 @@ class App(tk.Tk):
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side='left',fill='y')
+        scrollbar.pack(side='right',fill='y')
         canvas.pack(side='left',anchor='nw')
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
@@ -191,6 +194,9 @@ class App(tk.Tk):
             outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             self.rows.append(row)
         for j in range(6): grid.grid_columnconfigure(j,weight=0)
+        # 画布宽度精确贴合表格内容，彻底去掉表格右侧的空白区域。
+        self.update_idletasks()
+        canvas.configure(width=grid.winfo_reqwidth()+4)
         # 鼠标位于列表区域内时，滚轮滚动列表；离开列表后不拦截其他控件的滚轮。
         def wheel(event):
             x=self.stock_canvas.winfo_pointerx()-self.stock_canvas.winfo_rootx()
