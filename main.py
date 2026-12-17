@@ -276,8 +276,9 @@ class App(tk.Tk):
             if incoming or outgoing: any_change=True
             before=row.get('category_stock',0); after=before+incoming-outgoing
             row['after_label'].config(text=f'{after:g} {row["unit"]}')
-            if outgoing>before:
-                shortages.append((row['name'],cat,before,incoming,outgoing,outgoing-before,row['unit']))
+            # 检查的是本次入库、出库计算后的最终库存，而不是单独比较出库量和原库存。
+            if after<0:
+                shortages.append((row['name'],cat,before,incoming,outgoing,after,-after,row['unit']))
         if invalid:
             messagebox.showwarning('输入错误','以下物料的入库/出库数量不是有效的非负数字：\n'+'、'.join(invalid),parent=self)
             self.invalidate_check(); return
@@ -285,16 +286,17 @@ class App(tk.Tk):
             messagebox.showinfo('检查结果','没有填写任何入库或出库数量。',parent=self)
             self.invalidate_check(); return
         if shortages:
-            lines=['以下物料库存不足：','']
-            for n,cat,b,i,o,miss,u in shortages: lines.append(f'{n} / {cat}：当前 {b:g}{u}，入库 {i:g}{u}，需要出库 {o:g}{u}，缺少 {miss:g}{u}')
-            lines.append('库存允许出现负数，点击确定后仍可确认修改。')
+            lines=['检查发现以下物料改后库存小于 0：','']
+            for n,cat,b,i,o,after,miss,u in shortages:
+                lines.append(f'{n} / {cat}：当前 {b:g}{u}，入库 {i:g}{u}，出库 {o:g}{u}，改后库存 {after:g}{u}，缺少 {miss:g}{u}')
+            lines.append('库存允许出现负数，仍可点击“确认修改”提交。')
             self.checked=True
             self.confirm_btn.state(['!disabled'])
-            messagebox.showwarning('库存不足提醒','\n'.join(lines),parent=self)
+            messagebox.showwarning('检查结果：库存不足','\n'.join(lines),parent=self)
             return
         self.checked=True
         self.confirm_btn.state(['!disabled'])
-        messagebox.showinfo('检查通过','库存检查通过，可以点击“确认修改”提交。',parent=self)
+        messagebox.showinfo('检查结果：正常','所有物料的改后库存均大于或等于 0，可以点击“确认修改”提交。',parent=self)
 
     def confirm_changes(self):
         if not self.checked:
