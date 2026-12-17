@@ -140,20 +140,31 @@ class App(tk.Tk):
         headers=['物料','类目','库存','入库','出库','改后库存']
         widths=[18,16,12,12,12,14]
         for j,(h,w) in enumerate(zip(headers,widths)):
-            ttk.Label(self.stock_area,text=h,anchor='center',font=('Microsoft YaHei UI',10,'bold'),width=w,relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
+            ttk.Label(grid,text=h,anchor='center',font=('Microsoft YaHei UI',10,'bold'),width=w,relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
         self.rows=[]
+        canvas=tk.Canvas(self.stock_area,highlightthickness=0,height=390)
+        scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side='right',fill='y')
+        canvas.pack(side='left',fill='both',expand=True)
+        grid=ttk.Frame(canvas)
+        canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
+        grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(canvas_window,width=e.width))
+        canvas.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
+        self.stock_grid=grid
         with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
         for i,m in enumerate(materials,1):
             row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
             ttk.Label(self.stock_area,text=f"{m['name']}（{m['unit']}）",anchor='w',relief='groove',padding=5,width=18).grid(row=i,column=0,sticky='nsew')
             cats=self.get_categories(m['id'])
             values=[x['name'] for x in cats] or ['暂无类目']
-            cb=ttk.Combobox(self.stock_area,state='readonly',values=values,width=14)
+            cb=ttk.Combobox(grid,state='readonly',values=values,width=14)
             cb.grid(row=i,column=1,sticky='ew',ipady=3,padx=1,pady=1)
             if values: cb.current(0)
             stock=ttk.Label(self.stock_area,text='0',anchor='center',relief='groove',width=12,padding=5)
             stock.grid(row=i,column=2,sticky='nsew')
-            inbound=ttk.Entry(self.stock_area,width=12,justify='center')
+            inbound=ttk.Entry(grid,width=12,justify='center')
             inbound.grid(row=i,column=3,sticky='ew',padx=1,pady=1)
             outbound=ttk.Entry(self.stock_area,width=12,justify='center')
             outbound.grid(row=i,column=4,sticky='ew',padx=1,pady=1)
@@ -163,8 +174,8 @@ class App(tk.Tk):
             cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
             inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r)); outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             self.rows.append(row)
-        for j in range(6): self.stock_area.grid_columnconfigure(j,weight=1)
-        actions=ttk.Frame(self.stock_area); actions.grid(row=len(materials)+1,column=0,columnspan=6,sticky='e',pady=8)
+        for j in range(6): grid.grid_columnconfigure(j,weight=1)
+        actions=ttk.Frame(grid); actions.grid(row=len(materials)+1,column=0,columnspan=6,sticky='e',pady=8)
         ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=5)
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5); self.confirm_btn.state(['disabled'])
