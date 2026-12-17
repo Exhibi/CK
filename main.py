@@ -70,9 +70,10 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME+' V1.2')
-        window_width, window_height = 1000, 650
-        self.minsize(900,560)
+        window_height = 650
+        self.minsize(760,560)
         self.update_idletasks()
+        window_width = 900
         x=max(0,(self.winfo_screenwidth()-window_width)//2)
         y=max(0,(self.winfo_screenheight()-window_height)//2)
         self.geometry(f'{window_width}x{window_height}+{x}+{y}')
@@ -139,6 +140,13 @@ class App(tk.Tk):
         self.log_area=ttk.LabelFrame(main,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
         self.build_logs()
         self.refresh_all()
+        # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
+        self.update_idletasks()
+        window_width = max(760, top.winfo_reqwidth() + 28)
+        window_width = min(window_width, self.winfo_screenwidth() - 40)
+        x = max(0, (self.winfo_screenwidth() - window_width) // 2)
+        y = max(0, (self.winfo_screenheight() - window_height) // 2)
+        self.geometry(f'{window_width}x{window_height}+{x}+{y}')
 
     def invalidate_check(self,*_):
         self.checked=False
