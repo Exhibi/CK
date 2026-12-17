@@ -490,7 +490,7 @@ class App(tk.Tk):
         db_card.pack(fill='x',pady=(2,0))
         tk.Label(db_card,text='数据库存储位置',bg='#F2F6FB',fg='#315B91',
                  font=('Microsoft YaHei UI',9,'bold')).pack(anchor='w',padx=8,pady=(7,3))
-        display_path = str(DB_PATH).replace('\\\\', '\\\\\\n')
+        display_path = str(DB_PATH).replace(chr(92), chr(92) + '\\n')
         tk.Label(db_card,text=display_path,bg='#F2F6FB',fg='#5E6E80',
                  font=('Microsoft YaHei UI',8),justify='left',anchor='w',
                  wraplength=160).pack(fill='x',padx=8,pady=(0,8))
