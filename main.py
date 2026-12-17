@@ -42,6 +42,7 @@ def init_db():
         for m in c.execute('SELECT id,stock FROM materials WHERE active=1').fetchall():
             if not c.execute('SELECT 1 FROM categories WHERE material_id=? LIMIT 1',(m['id'],)).fetchone():
                 c.execute('INSERT INTO categories(material_id,name,stock,created_at) VALUES(?,?,?,?)',(m['id'],'未分类',m['stock'],now))
+        c.execute("UPDATE logs SET category_name='未分类' WHERE category_name='' AND material_id IS NOT NULL")
         # 兼容旧版本管理员密码。
         if not c.execute("SELECT 1 FROM settings WHERE key='admin_salt'").fetchone():
             old=c.execute('SELECT salt,password_hash FROM users ORDER BY id LIMIT 1').fetchone()
@@ -148,7 +149,7 @@ class App(tk.Tk):
             after.grid(row=i,column=5,sticky='nsew')
             row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
             cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
-            inbound.bind('<KeyRelease>',self.invalidate_check); outbound.bind('<KeyRelease>',self.invalidate_check)
+            inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r)); outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             self.rows.append(row)
         for j in range(6): self.stock_area.grid_columnconfigure(j,weight=1)
         actions=ttk.Frame(self.stock_area); actions.grid(row=len(materials)+1,column=0,columnspan=6,sticky='e',pady=8)
@@ -174,6 +175,10 @@ class App(tk.Tk):
         row['stock_label'].config(text=f'{stock:g}')
         self.calculate_row(row)
 
+    def entry_changed(self,row):
+        self.invalidate_check()
+        self.calculate_row(row)
+
     def calculate_row(self,row):
         try:
             a=float(row['in_entry'].get() or 0); b=float(row['out_entry'].get() or 0)
@@ -195,8 +200,8 @@ class App(tk.Tk):
             if incoming or outgoing: any_change=True
             before=row.get('category_stock',0); after=before+incoming-outgoing
             row['after_label'].config(text=f'{after:g} {row["unit"]}')
-            if outgoing>before+incoming:
-                shortages.append((row['name'],cat,before,incoming,outgoing,outgoing-before-incoming,row['unit']))
+            if outgoing>before:
+                shortages.append((row['name'],cat,before,incoming,outgoing,outgoing-before,row['unit']))
         if invalid:
             messagebox.showwarning('输入错误','以下物料的入库/出库数量不是有效的非负数字：\n'+'、'.join(invalid),parent=self)
             self.invalidate_check(); return
@@ -228,7 +233,7 @@ class App(tk.Tk):
                 shortage=[]
                 for row,inc,out in changes:
                     cat=c.execute('SELECT id,stock FROM categories WHERE material_id=? AND name=?',(row['material_id'],row['combo'].get())).fetchone()
-                    if not cat or out>float(cat['stock'])+inc:
+                    if not cat or out>float(cat['stock']):
                         shortage.append((row,cat,inc,out))
                 if shortage:
                     self.invalidate_check()
@@ -365,7 +370,7 @@ class App(tk.Tk):
     def log_material_changed(self,event=None):
         name=self.log_material.get()
         with connect() as c:
-            if name=='全部物料': cats=[]
+            if name=='全部物料': cats=[r['category_name'] for r in c.execute("SELECT DISTINCT category_name FROM logs WHERE category_name<>'' ORDER BY category_name")]
             else: cats=[r['name'] for r in c.execute('SELECT c.name FROM categories c JOIN materials m ON m.id=c.material_id WHERE m.name=? ORDER BY c.id',(name,))]
         self.log_category['values']=['全部类目']+cats
         self.log_category.current(0)
