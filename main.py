@@ -154,14 +154,6 @@ class App(tk.Tk):
 
     def build_stock(self):
         self.rows=[]
-        # 提示语放在前面，操作按钮紧随其后，均固定在滚动区域下方。
-        actions=ttk.Frame(self.stock_area)
-        actions.pack(side='bottom',fill='x',pady=(6,2))
-        ttk.Label(actions,text='先检查；库存不足会提醒，但仍可确认（允许负库存）',foreground='#666').pack(side='left',padx=(2,10))
-        ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=5)
-        self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
-        self.confirm_btn.pack(side='left',padx=5)
-        self.confirm_btn.state(['disabled'])
         # 订单备注输入框：提示文字仅作占位提示，不会写入操作记录。
         note_frame=ttk.Frame(self.stock_area)
         note_frame.pack(side='bottom',fill='x',pady=(2,4))
@@ -182,6 +174,14 @@ class App(tk.Tk):
                 self.note_entry.configure(foreground='#888888')
         self.note_entry.bind('<FocusIn>',note_focus_in)
         self.note_entry.bind('<FocusOut>',note_focus_out)
+        # 提示语放在前面，操作按钮紧随其后，均固定在滚动区域下方。
+        actions=ttk.Frame(self.stock_area)
+        actions.pack(side='bottom',fill='x',pady=(6,2))
+        ttk.Label(actions,text='先检查；库存不足会提醒，但仍可确认（允许负库存）',foreground='#666').pack(side='left',padx=(2,10))
+        ttk.Button(actions,text='检查',command=self.check_changes).pack(side='left',padx=5)
+        self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
+        self.confirm_btn.pack(side='left',padx=5)
+        self.confirm_btn.state(['disabled'])
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
