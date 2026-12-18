@@ -6,7 +6,7 @@ from tkinter import ttk, messagebox, simpledialog, filedialog
 APP_NAME = '仓库管理系统'
 APP_VERSION = '2.7'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
-FONT = ('Microsoft YaHei UI', 10, 'bold')
+FONT = ('Microsoft YaHei UI', 12, 'bold')
 
 def data_dir():
     root = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'CKWarehouse'
@@ -104,8 +104,8 @@ class App(tk.Tk):
         self.style.configure('TEntry',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#CBD5E1',padding=6)
         self.style.configure('TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B',padding=5)
         self.style.map('TCombobox',fieldbackground=[('readonly','#FFFFFF')],selectbackground=[('readonly','#DCE8F6')],selectforeground=[('readonly','#263445')])
-        self.style.configure('Treeview',rowheight=31,font=FONT,background='#FFFFFF',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#E1E8F0',relief='flat')
-        self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',10,'bold'),background='#EAF0F7',foreground='#29496F',padding=(8,8),relief='flat')
+        self.style.configure('Treeview',rowheight=42,font=FONT,background='#FFFFFF',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#E1E8F0',relief='flat')
+        self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',12,'bold'),background='#EAF0F7',foreground='#29496F',padding=(8,8),relief='flat')
         self.style.map('Treeview',background=[('selected','#D9E8FA')],foreground=[('selected','#183B63')])
         init_db()
         self.login()
@@ -318,7 +318,7 @@ class App(tk.Tk):
         canvas = getattr(self, 'stock_canvas', None)
         if canvas is None:
             return
-        target_height = max(420, min(630, int(self.winfo_height() * 0.645)))
+        target_height = max(520, min(760, int(self.winfo_height() * 0.95)))
         try:
             if abs(int(canvas.cget('height')) - target_height) >= 8:
                 canvas.configure(height=target_height)
@@ -359,6 +359,42 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
+        # 表头和首行固定在滚动区上方；仅从第二条物料记录开始滚动。
+        headers=['物料','类目','库存','入库','出库','改后库存']
+        widths=[12,16,7,7,7,8]
+        column_weights=[12,16,7,7,7,8]
+        frozen=ttk.Frame(self.stock_area)
+        frozen.pack(side='top',fill='x')
+        fixed_grid=ttk.Frame(frozen)
+        fixed_grid.pack(fill='x')
+        for j,(h,w) in enumerate(zip(headers,widths)):
+            ttk.Label(fixed_grid,text=h,width=w,anchor='center',font=('Microsoft YaHei UI',12,'bold'),relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
+        for j,weight in enumerate(column_weights):
+            fixed_grid.grid_columnconfigure(j,weight=weight,uniform='stock_columns')
+        with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
+        def create_stock_row(parent,m,row_index):
+            row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
+            ttk.Label(parent,text=f"{m['name']}（{m['unit']}）",width=widths[0],anchor='w',relief='groove',padding=5).grid(row=row_index,column=0,sticky='nsew')
+            cats=self.get_categories(m['id'])
+            values=[x['name'] for x in cats] or ['暂无类目']
+            cb=ttk.Combobox(parent,state='readonly',values=values,width=widths[1]-2)
+            cb.grid(row=row_index,column=1,sticky='ew',ipady=3,padx=1,pady=1)
+            if values: cb.current(0)
+            stock=ttk.Label(parent,text='0',width=widths[2],anchor='center',relief='groove',padding=5)
+            stock.grid(row=row_index,column=2,sticky='nsew')
+            inbound=ttk.Entry(parent,width=widths[3],justify='center')
+            inbound.grid(row=row_index,column=3,sticky='ew',ipady=3,padx=1,pady=1)
+            outbound=ttk.Entry(parent,width=widths[4],justify='center')
+            outbound.grid(row=row_index,column=4,sticky='ew',ipady=3,padx=1,pady=1)
+            after=ttk.Label(parent,text='—',width=widths[5],anchor='center',relief='groove',padding=5)
+            after.grid(row=row_index,column=5,sticky='nsew')
+            row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
+            cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
+            inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
+            outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
+            self.rows.append(row)
+        if materials:
+            create_stock_row(fixed_grid,materials[0],1)
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -367,49 +403,19 @@ class App(tk.Tk):
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
         self.stock_canvas_window=canvas_window
-        canvas.bind('<Configure>', lambda e: canvas.itemconfigure(self.stock_canvas_window, width=e.width))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(self.stock_canvas_window,width=e.width))
         grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
-        # 不强制把表格拉伸到整个窗口宽度，避免“改后库存”右侧出现大片空白。
         canvas.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
         grid.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
         self.stock_canvas=canvas
         self.stock_grid=grid
-        headers=['物料','类目','库存','入库','出库','改后库存']
-        widths=[12,16,7,7,7,8]
-        for j,(h,w) in enumerate(zip(headers,widths)):
-            ttk.Label(grid,text=h,width=w,anchor='center',font=('Microsoft YaHei UI',10,'bold'),relief='groove',padding=2).grid(row=0,column=j,sticky='nsew')
-        with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
-        for i,m in enumerate(materials,1):
-            row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
-            ttk.Label(grid,text=f"{m['name']}（{m['unit']}）",width=widths[0],anchor='w',relief='groove',padding=2).grid(row=i,column=0,sticky='nsew')
-            cats=self.get_categories(m['id'])
-            values=[x['name'] for x in cats] or ['暂无类目']
-            cb=ttk.Combobox(grid,state='readonly',values=values,width=widths[1]-2)
-            cb.grid(row=i,column=1,sticky='ew',ipady=1,padx=1,pady=1)
-            if values: cb.current(0)
-            stock=ttk.Label(grid,text='0',width=widths[2],anchor='center',relief='groove',padding=2)
-            stock.grid(row=i,column=2,sticky='nsew')
-            inbound=ttk.Entry(grid,width=widths[3],justify='center')
-            inbound.grid(row=i,column=3,sticky='ew',padx=1,pady=1)
-            outbound=ttk.Entry(grid,width=widths[4],justify='center')
-            outbound.grid(row=i,column=4,sticky='ew',padx=1,pady=1)
-            after=ttk.Label(grid,text='—',width=widths[5],anchor='center',relief='groove',padding=2)
-            after.grid(row=i,column=5,sticky='nsew')
-            row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
-            cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
-            inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
-            outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
-            self.rows.append(row)
-        # 各列按原始列宽比例横向伸展，填满库存区域，不留下右侧空白。
-        column_weights=[12,16,7,7,7,8]
         for j,weight in enumerate(column_weights):
             grid.grid_columnconfigure(j,weight=weight,uniform='stock_columns')
-        # 画布宽度精确贴合表格内容，彻底去掉表格右侧的空白区域。
+        for i,m in enumerate(materials[1:]):
+            create_stock_row(grid,m,i)
         self.update_idletasks()
-        canvas.configure(width=grid.winfo_reqwidth()+4)
-        # 库存表格画布随左侧区域变宽，表格内容保持原有列宽并靠左显示。
-        self.stock_area.bind('<Configure>', self.adjust_stock_width)
-        # 鼠标位于列表区域内时，滚轮滚动列表；离开列表后不拦截其他控件的滚轮。
+        canvas.configure(width=max(fixed_grid.winfo_reqwidth()+4,grid.winfo_reqwidth()+4))
+        self.stock_area.bind('<Configure>',self.adjust_stock_width)
         def wheel(event):
             x=self.stock_canvas.winfo_pointerx()-self.stock_canvas.winfo_rootx()
             y=self.stock_canvas.winfo_pointery()-self.stock_canvas.winfo_rooty()
