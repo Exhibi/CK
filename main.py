@@ -302,7 +302,7 @@ class App(tk.Tk):
         self.main_log_area=ttk.LabelFrame(main,text='操作记录',padding=8)
         self.main_log_area.pack(side='bottom',fill='both',expand=False,pady=(8,0))
         self.log_area=self.main_log_area
-        self.build_logs()
+        self.build_logs(show_filters=False)
         self.refresh_logs()
         self.refresh_all()
         # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
@@ -833,16 +833,17 @@ class App(tk.Tk):
                 self.refresh_logs()
         win.protocol('WM_DELETE_WINDOW',close_logs)
 
-    def build_logs(self):
-        bar=ttk.Frame(self.log_area); bar.pack(fill='x',pady=(0,6))
-        ttk.Label(bar,text='物料').pack(side='left')
-        with connect() as c: names=['全部物料']+[r['name'] for r in c.execute('SELECT name FROM materials WHERE active=1 ORDER BY id')]
-        self.log_material=ttk.Combobox(bar,state='readonly',values=names,width=16); self.log_material.current(0); self.log_material.pack(side='left',padx=5)
-        ttk.Label(bar,text='类目').pack(side='left')
-        self.log_category=ttk.Combobox(bar,state='readonly',values=['全部类目'],width=16); self.log_category.current(0); self.log_category.pack(side='left',padx=5)
-        self.log_material.bind('<<ComboboxSelected>>',self.log_material_changed)
-        self.log_category.bind('<<ComboboxSelected>>',lambda e:self.refresh_logs())
-        ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right')
+    def build_logs(self,show_filters=True):
+        if show_filters:
+            bar=ttk.Frame(self.log_area); bar.pack(fill='x',pady=(0,6))
+            ttk.Label(bar,text='物料').pack(side='left')
+            with connect() as c: names=['全部物料']+[r['name'] for r in c.execute('SELECT name FROM materials WHERE active=1 ORDER BY id')]
+            self.log_material=ttk.Combobox(bar,state='readonly',values=names,width=16); self.log_material.current(0); self.log_material.pack(side='left',padx=5)
+            ttk.Label(bar,text='类目').pack(side='left')
+            self.log_category=ttk.Combobox(bar,state='readonly',values=['全部类目'],width=16); self.log_category.current(0); self.log_category.pack(side='left',padx=5)
+            self.log_material.bind('<<ComboboxSelected>>',self.log_material_changed)
+            self.log_category.bind('<<ComboboxSelected>>',lambda e:self.refresh_logs())
+            ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right)
         cols=('time','material','category','op','qty','before','after','operator','note')
         # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
         table=ttk.Frame(self.log_area)
