@@ -554,7 +554,6 @@ class App(tk.Tk):
     def build_settings(self,parent):
         # 设置区按钮采用更紧凑的尺寸，避免视觉上过于拥挤。
         ttk.Button(parent,text='增加物料',command=self.add_material,width=17,style='Small.TButton').pack(fill='x',pady=3)
-        ttk.Button(parent,text='查询操作记录',command=self.open_logs_window,width=17,style='Small.TButton').pack(fill='x',pady=3)
         ttk.Button(parent,text='增加类目',command=self.toggle_add_category,width=17,style='Small.TButton').pack(fill='x',pady=3)
 
         self.category_add_panel=ttk.LabelFrame(parent,text='增加类目',padding=5)
@@ -593,6 +592,7 @@ class App(tk.Tk):
         display_path = str(DB_PATH).replace(chr(92), chr(92) + chr(10))
         tk.Label(db_card,text=display_path,bg='#F2F6FB',fg='#5E6E80',
                  font=('Microsoft YaHei UI',8,'bold'),justify='left',anchor='w',
+        ttk.Button(parent,text='查询操作记录',command=self.open_logs_window,width=17,style='Small.TButton').pack(fill='x',pady=(8,3))
                  wraplength=160).pack(fill='x',padx=8,pady=(0,8))
 
     def toggle_add_category(self):
