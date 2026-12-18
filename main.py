@@ -363,6 +363,8 @@ class App(tk.Tk):
         canvas.pack(side='left',fill='both',expand=True)
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
+        self.stock_canvas_window=canvas_window
+        canvas.bind('<Configure>', lambda e: canvas.itemconfigure(self.stock_canvas_window, width=e.width))
         grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
         # 不强制把表格拉伸到整个窗口宽度，避免“改后库存”右侧出现大片空白。
         canvas.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
@@ -395,7 +397,10 @@ class App(tk.Tk):
             inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
             self.rows.append(row)
-        for j in range(6): grid.grid_columnconfigure(j,weight=0)
+        # 各列按原始列宽比例横向伸展，填满库存区域，不留下右侧空白。
+        column_weights=[12,16,7,7,7,8]
+        for j,weight in enumerate(column_weights):
+            grid.grid_columnconfigure(j,weight=weight,uniform='stock_columns')
         # 画布宽度精确贴合表格内容，彻底去掉表格右侧的空白区域。
         self.update_idletasks()
         canvas.configure(width=grid.winfo_reqwidth()+4)
