@@ -113,8 +113,11 @@ class App(tk.Tk):
         self.style.configure('StockBlue.TLabel',background='#EAF4FC',foreground='#263445')
         self.style.configure('StockWhite.TEntry',fieldbackground='#FFFFFF',foreground='#263445')
         self.style.configure('StockBlue.TEntry',fieldbackground='#EAF4FC',foreground='#263445')
-        self.style.configure('StockWhite.TCombobox',fieldbackground='#FFFFFF',foreground='#263445')
-        self.style.configure('StockBlue.TCombobox',fieldbackground='#EAF4FC',foreground='#263445')
+        self.style.configure('StockWhite.TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B')
+        self.style.configure('StockBlue.TCombobox',fieldbackground='#EAF4FC',background='#EAF4FC',foreground='#263445',arrowcolor='#426B9B')
+        # Windows 只读下拉框需要单独映射状态颜色，否则会被通用 TCombobox 的白色背景覆盖。
+        self.style.map('StockWhite.TCombobox',fieldbackground=[('readonly','#FFFFFF'),('!disabled','#FFFFFF')],background=[('readonly','#FFFFFF'),('!disabled','#FFFFFF')],foreground=[('readonly','#263445')])
+        self.style.map('StockBlue.TCombobox',fieldbackground=[('readonly','#EAF4FC'),('!disabled','#EAF4FC')],background=[('readonly','#EAF4FC'),('!disabled','#EAF4FC')],foreground=[('readonly','#263445')])
 
         init_db()
         self.login()
