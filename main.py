@@ -108,6 +108,14 @@ class App(tk.Tk):
         self.style.configure('Treeview',rowheight=42,font=FONT,background='#FFFFFF',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#E1E8F0',relief='flat')
         self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',12,'bold'),background='#EAF0F7',foreground='#29496F',padding=(8,8),relief='flat')
         self.style.map('Treeview',background=[('selected','#D9E8FA')],foreground=[('selected','#183B63')])
+        # 物料表格隔行底色：白色与淡蓝色交替。
+        self.style.configure('StockWhite.TLabel',background='#FFFFFF',foreground='#263445')
+        self.style.configure('StockBlue.TLabel',background='#EAF4FC',foreground='#263445')
+        self.style.configure('StockWhite.TEntry',fieldbackground='#FFFFFF',foreground='#263445')
+        self.style.configure('StockBlue.TEntry',fieldbackground='#EAF4FC',foreground='#263445')
+        self.style.configure('StockWhite.TCombobox',fieldbackground='#FFFFFF',foreground='#263445')
+        self.style.configure('StockBlue.TCombobox',fieldbackground='#EAF4FC',foreground='#263445')
+
         init_db()
         self.login()
 
@@ -391,19 +399,20 @@ class App(tk.Tk):
         with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
         def create_stock_row(parent,m,row_index):
             row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
-            ttk.Label(parent,text=f"{m['name']}（{m['unit']}）",width=1,anchor='w',relief='groove',padding=5).grid(row=row_index,column=0,sticky='nsew')
+            row_style='StockWhite' if row_index % 2 == 0 else 'StockBlue'
+            ttk.Label(parent,text=f"{m['name']}（{m['unit']}）",width=1,anchor='w',relief='groove',padding=5,style=f'{row_style}.TLabel').grid(row=row_index,column=0,sticky='nsew')
             cats=self.get_categories(m['id'])
             values=[x['name'] for x in cats] or ['暂无类目']
-            cb=ttk.Combobox(parent,state='readonly',values=values,width=1,font=('Microsoft YaHei UI',12,'bold'))
+            cb=ttk.Combobox(parent,state='readonly',values=values,width=1,font=('Microsoft YaHei UI',12,'bold'),style=f'{row_style}.TCombobox')
             cb.grid(row=row_index,column=1,sticky='ew',ipady=4,padx=1,pady=1)
             if values: cb.current(0)
-            stock=ttk.Label(parent,text='0',width=1,anchor='center',relief='groove',padding=5)
+            stock=ttk.Label(parent,text='0',width=1,anchor='center',relief='groove',padding=5,style=f'{row_style}.TLabel')
             stock.grid(row=row_index,column=2,sticky='nsew')
-            inbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'))
+            inbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'),style=f'{row_style}.TEntry')
             inbound.grid(row=row_index,column=3,sticky='ew',ipady=4,padx=1,pady=1)
-            outbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'))
+            outbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'),style=f'{row_style}.TEntry')
             outbound.grid(row=row_index,column=4,sticky='ew',ipady=4,padx=1,pady=1)
-            after=ttk.Label(parent,text='—',width=1,anchor='center',relief='groove',padding=5)
+            after=ttk.Label(parent,text='—',width=1,anchor='center',relief='groove',padding=5,style=f'{row_style}.TLabel')
             after.grid(row=row_index,column=5,sticky='nsew')
             row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
             cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
@@ -849,7 +858,7 @@ class App(tk.Tk):
         table=ttk.Frame(self.log_area)
         table.pack(fill='both',expand=True)
         self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=5)
-        for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',180)]:
+        for col,title,width in [('time','时间',218),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',143),('after','操作后库存',143),('operator','操作人',85),('note','备注',540)]:
             self.log_tree.heading(col,text=title)
             self.log_tree.column(col,width=width,minwidth=width,anchor='center',stretch=False)
         log_y=ttk.Scrollbar(table,orient='vertical',command=self.log_tree.yview)
@@ -881,8 +890,11 @@ class App(tk.Tk):
         if category and category!='全部类目': sql+=' AND category_name=?'; args.append(category)
         sql+=' ORDER BY id DESC LIMIT 3000'
         with connect() as c: rows=c.execute(sql,args).fetchall()
-        for r in rows:
-            self.log_tree.insert('','end',values=(r['created_at'],r['material_name'],r['category_name'],r['operation'],f"{r['quantity']:g}",f"{r['before_stock']:g}",f"{r['after_stock']:g}",r['operator'],r['note']))
+        for index,r in enumerate(rows):
+            row_tag='evenrow' if index % 2 == 0 else 'oddrow'
+            self.log_tree.insert('','end',values=(r['created_at'],r['material_name'],r['category_name'],r['operation'],f"{r['quantity']:g}",f"{r['before_stock']:g}",f"{r['after_stock']:g}",r['operator'],r['note']),tags=(row_tag,))
+        self.log_tree.tag_configure('evenrow',background='#FFFFFF')
+        self.log_tree.tag_configure('oddrow',background='#EAF4FC')
 
     def show_all_stock(self):
         win=tk.Toplevel(self); win.title('所有库存'); win.geometry('760x520'); win.transient(self)
