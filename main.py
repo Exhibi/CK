@@ -282,13 +282,16 @@ class App(tk.Tk):
         tk.Label(title,text='让每一份用心，都成为好品质的底气。',bg='#173B63',fg='#C5D6E8',
                  font=('Microsoft YaHei UI',9)).pack(anchor='w',pady=(5,0))
         main=ttk.Frame(self,padding=(12,8)); main.pack(fill='both',expand=True)
-        # 上方内容按实际宽度从左向右排列：库存表格后面紧接设置栏，不把设置栏推到窗口最右端。
-        top=ttk.Frame(main); top.pack(side='top',anchor='nw',fill='x')
-        left=ttk.Frame(top); left.pack(side='left',anchor='nw')
-        self.stock_area=ttk.Frame(left); self.stock_area.pack(anchor='nw')
+        # 上方区域横向自适应：左侧库存区随窗口扩展，设置栏始终贴近窗口右侧。
+        top=ttk.Frame(main)
+        top.pack(side='top',fill='x',expand=False)
+        left=ttk.Frame(top)
+        left.pack(side='left',fill='x',expand=True)
+        self.stock_area=ttk.Frame(left)
+        self.stock_area.pack(fill='x',expand=True)
         self.build_stock()
         right=ttk.LabelFrame(top,text='设置',padding=8,width=190)
-        right.pack(side='left',anchor='nw',fill='y',padx=(10,0))
+        right.pack(side='right',anchor='ne',fill='y',padx=(10,0))
         right.pack_propagate(False)
         self.build_settings(right)
         self.log_area=ttk.LabelFrame(main,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
@@ -357,7 +360,7 @@ class App(tk.Tk):
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side='right',fill='y')
-        canvas.pack(side='left',anchor='nw')
+        canvas.pack(side='left',fill='x',expand=True)
         grid=ttk.Frame(canvas)
         canvas_window=canvas.create_window((0,0),window=grid,anchor='nw')
         grid.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
@@ -396,6 +399,8 @@ class App(tk.Tk):
         # 画布宽度精确贴合表格内容，彻底去掉表格右侧的空白区域。
         self.update_idletasks()
         canvas.configure(width=grid.winfo_reqwidth()+4)
+        # 库存表格画布随左侧区域变宽，表格内容保持原有列宽并靠左显示。
+        self.stock_area.bind('<Configure>', self.adjust_stock_width)
         # 鼠标位于列表区域内时，滚轮滚动列表；离开列表后不拦截其他控件的滚轮。
         def wheel(event):
             x=self.stock_canvas.winfo_pointerx()-self.stock_canvas.winfo_rootx()
@@ -404,6 +409,20 @@ class App(tk.Tk):
                 self.stock_canvas.yview_scroll(int(-event.delta/120),'units')
                 return 'break'
         self.stock_canvas.bind_all('<MouseWheel>',wheel)
+
+    def adjust_stock_width(self, event=None):
+        canvas = getattr(self, 'stock_canvas', None)
+        grid = getattr(self, 'stock_grid', None)
+        if canvas is None or grid is None:
+            return
+        try:
+            self.update_idletasks()
+            scrollbar_width = 18
+            available = max(grid.winfo_reqwidth()+4, self.stock_area.winfo_width()-scrollbar_width)
+            if abs(int(canvas.cget('width'))-available) >= 4:
+                canvas.configure(width=available)
+        except (tk.TclError, ValueError):
+            pass
 
     def get_categories(self,mid):
         with connect() as c: return c.execute('SELECT * FROM categories WHERE material_id=? ORDER BY id',(mid,)).fetchall()
