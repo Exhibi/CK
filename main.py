@@ -294,7 +294,10 @@ class App(tk.Tk):
         right.pack(side='right',anchor='ne',fill='y',padx=(10,0))
         right.pack_propagate(False)
         self.build_settings(right)
-        self.log_area=ttk.LabelFrame(main,text='操作记录',padding=7); self.log_area.pack(fill='both',expand=True,pady=(9,0))
+        # 操作记录区压缩为较矮的固定高度，把窗口主要空间留给物料库存列表。
+        self.log_area=ttk.LabelFrame(main,text='操作记录',padding=6,height=185)
+        self.log_area.pack(side='bottom',fill='x',expand=False,pady=(7,0))
+        self.log_area.pack_propagate(False)
         self.build_logs()
         self.refresh_all()
         # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
@@ -799,7 +802,7 @@ class App(tk.Tk):
         # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
         table=ttk.Frame(self.log_area)
         table.pack(fill='both',expand=True)
-        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=10)
+        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=4)
         for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',180)]:
             self.log_tree.heading(col,text=title)
             self.log_tree.column(col,width=width,minwidth=width,anchor='center',stretch=False)
