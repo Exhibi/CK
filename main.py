@@ -102,7 +102,8 @@ class App(tk.Tk):
         self.style.map('Small.TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.map('TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.configure('TEntry',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#CBD5E1',padding=6)
-        self.style.configure('TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B',padding=5)
+        self.style.configure('TCombobox',fieldbackground='#FFFFFF',background='#FFFFFF',foreground='#263445',arrowcolor='#426B9B',padding=5,font=('Microsoft YaHei UI',12,'bold'))
+        self.option_add('*TCombobox*Listbox.font',('Microsoft YaHei UI',12,'bold'))
         self.style.map('TCombobox',fieldbackground=[('readonly','#FFFFFF')],selectbackground=[('readonly','#DCE8F6')],selectforeground=[('readonly','#263445')])
         self.style.configure('Treeview',rowheight=42,font=FONT,background='#FFFFFF',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#E1E8F0',relief='flat')
         self.style.configure('Treeview.Heading',font=('Microsoft YaHei UI',12,'bold'),background='#EAF0F7',foreground='#29496F',padding=(8,8),relief='flat')
@@ -359,7 +360,7 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
-        # 表头和首行固定在滚动区上方；仅从第二条物料记录开始滚动。
+        # 仅固定表头；全部物料行（包括第一行）都在下方滚动区域内。
         headers=['物料','类目','库存','入库','出库','改后库存']
         widths=[12,16,7,7,7,8]
         column_weights=[12,16,7,7,7,8]
@@ -367,34 +368,8 @@ class App(tk.Tk):
         frozen.pack(side='top',fill='x')
         fixed_grid=ttk.Frame(frozen)
         fixed_grid.pack(fill='x')
-        for j,(h,w) in enumerate(zip(headers,widths)):
-            ttk.Label(fixed_grid,text=h,width=w,anchor='center',font=('Microsoft YaHei UI',12,'bold'),relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
-        for j,weight in enumerate(column_weights):
-            fixed_grid.grid_columnconfigure(j,weight=weight,uniform='stock_columns')
-        with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
-        def create_stock_row(parent,m,row_index):
-            row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
-            ttk.Label(parent,text=f"{m['name']}（{m['unit']}）",width=widths[0],anchor='w',relief='groove',padding=5).grid(row=row_index,column=0,sticky='nsew')
-            cats=self.get_categories(m['id'])
-            values=[x['name'] for x in cats] or ['暂无类目']
-            cb=ttk.Combobox(parent,state='readonly',values=values,width=widths[1]-2)
-            cb.grid(row=row_index,column=1,sticky='ew',ipady=3,padx=1,pady=1)
-            if values: cb.current(0)
-            stock=ttk.Label(parent,text='0',width=widths[2],anchor='center',relief='groove',padding=5)
-            stock.grid(row=row_index,column=2,sticky='nsew')
-            inbound=ttk.Entry(parent,width=widths[3],justify='center')
-            inbound.grid(row=row_index,column=3,sticky='ew',ipady=3,padx=1,pady=1)
-            outbound=ttk.Entry(parent,width=widths[4],justify='center')
-            outbound.grid(row=row_index,column=4,sticky='ew',ipady=3,padx=1,pady=1)
-            after=ttk.Label(parent,text='—',width=widths[5],anchor='center',relief='groove',padding=5)
-            after.grid(row=row_index,column=5,sticky='nsew')
-            row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
-            cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
-            inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
-            outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
-            self.rows.append(row)
-        if materials:
-            create_stock_row(fixed_grid,materials[0],1)
+        for j,h in enumerate(headers):
+            ttk.Label(fixed_grid,text=h,width=1,anchor='center',font=('Microsoft YaHei UI',12,'bold'),relief='groove',padding=5).grid(row=0,column=j,sticky='nsew')
         canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
@@ -409,11 +384,41 @@ class App(tk.Tk):
         grid.bind('<MouseWheel>',lambda e:canvas.yview_scroll(int(-e.delta/120),'units'))
         self.stock_canvas=canvas
         self.stock_grid=grid
-        for j,weight in enumerate(column_weights):
-            grid.grid_columnconfigure(j,weight=weight,uniform='stock_columns')
-        for i,m in enumerate(materials[1:]):
+        with connect() as c: materials=c.execute('SELECT * FROM materials WHERE active=1 ORDER BY id').fetchall()
+        def create_stock_row(parent,m,row_index):
+            row={'material_id':m['id'],'name':m['name'],'unit':m['unit']}
+            ttk.Label(parent,text=f"{m['name']}（{m['unit']}）",width=1,anchor='w',relief='groove',padding=5).grid(row=row_index,column=0,sticky='nsew')
+            cats=self.get_categories(m['id'])
+            values=[x['name'] for x in cats] or ['暂无类目']
+            cb=ttk.Combobox(parent,state='readonly',values=values,width=1,font=('Microsoft YaHei UI',12,'bold'))
+            cb.grid(row=row_index,column=1,sticky='ew',ipady=4,padx=1,pady=1)
+            if values: cb.current(0)
+            stock=ttk.Label(parent,text='0',width=1,anchor='center',relief='groove',padding=5)
+            stock.grid(row=row_index,column=2,sticky='nsew')
+            inbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'))
+            inbound.grid(row=row_index,column=3,sticky='ew',ipady=4,padx=1,pady=1)
+            outbound=ttk.Entry(parent,width=1,justify='center',font=('Microsoft YaHei UI',12,'bold'))
+            outbound.grid(row=row_index,column=4,sticky='ew',ipady=4,padx=1,pady=1)
+            after=ttk.Label(parent,text='—',width=1,anchor='center',relief='groove',padding=5)
+            after.grid(row=row_index,column=5,sticky='nsew')
+            row.update({'combo':cb,'stock_label':stock,'in_entry':inbound,'out_entry':outbound,'after_label':after})
+            cb.bind('<<ComboboxSelected>>',lambda e,r=row:self.category_changed(r))
+            inbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
+            outbound.bind('<KeyRelease>',lambda e,r=row:self.entry_changed(r))
+            self.rows.append(row)
+        for i,m in enumerate(materials):
             create_stock_row(grid,m,i)
+        def sync_columns(event=None):
+            total=max(600,canvas.winfo_width()-4)
+            weight_sum=sum(column_weights)
+            for j,weight in enumerate(column_weights):
+                pixel_width=int(total*weight/weight_sum)
+                for target in (fixed_grid,grid):
+                    target.grid_columnconfigure(j,minsize=pixel_width,weight=0,uniform='')
+        self.stock_sync_columns=sync_columns
+        canvas.bind('<Configure>',lambda e:(canvas.itemconfigure(self.stock_canvas_window,width=e.width),sync_columns(e)))
         self.update_idletasks()
+        sync_columns()
         canvas.configure(width=max(fixed_grid.winfo_reqwidth()+4,grid.winfo_reqwidth()+4))
         self.stock_area.bind('<Configure>',self.adjust_stock_width)
         def wheel(event):
