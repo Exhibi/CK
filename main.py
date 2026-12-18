@@ -298,6 +298,12 @@ class App(tk.Tk):
         right.pack(side='right',anchor='ne',fill='y',padx=(10,0))
         right.pack_propagate(False)
         self.build_settings(right)
+        # 主界面底部保留操作记录，方便直接查看最近的库存变动。
+        self.main_log_area=ttk.LabelFrame(main,text='操作记录',padding=8)
+        self.main_log_area.pack(side='bottom',fill='both',expand=False,pady=(8,0))
+        self.log_area=self.main_log_area
+        self.build_logs()
+        self.refresh_logs()
         self.refresh_all()
         # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
         self.update_idletasks()
@@ -317,7 +323,7 @@ class App(tk.Tk):
         canvas = getattr(self, 'stock_canvas', None)
         if canvas is None:
             return
-        target_height = max(520, min(760, int(self.winfo_height() * 0.95)))
+        target_height = max(220, min(520, int(self.winfo_height() * 0.58)))
         try:
             if abs(int(canvas.cget('height')) - target_height) >= 8:
                 canvas.configure(height=target_height)
@@ -818,6 +824,13 @@ class App(tk.Tk):
         def close_logs():
             self.logs_window=None
             win.destroy()
+            # 关闭独立查询窗口后，恢复主界面底部的操作记录控件。
+            if hasattr(self,'main_log_area') and self.main_log_area.winfo_exists():
+                self.log_area=self.main_log_area
+                for child in self.log_area.winfo_children():
+                    child.destroy()
+                self.build_logs()
+                self.refresh_logs()
         win.protocol('WM_DELETE_WINDOW',close_logs)
 
     def build_logs(self):
