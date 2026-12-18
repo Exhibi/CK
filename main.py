@@ -843,7 +843,7 @@ class App(tk.Tk):
             self.log_category=ttk.Combobox(bar,state='readonly',values=['全部类目'],width=16); self.log_category.current(0); self.log_category.pack(side='left',padx=5)
             self.log_material.bind('<<ComboboxSelected>>',self.log_material_changed)
             self.log_category.bind('<<ComboboxSelected>>',lambda e:self.refresh_logs())
-            ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right)
+            ttk.Button(bar,text='导出 CSV',command=self.export_logs).pack(side='right')
         cols=('time','material','category','op','qty','before','after','operator','note')
         # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
         table=ttk.Frame(self.log_area)
