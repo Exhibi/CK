@@ -6,7 +6,7 @@ from tkinter import ttk, messagebox, simpledialog, filedialog
 APP_NAME = '仓库管理系统'
 APP_VERSION = '2.7'
 DEFAULT_ITEMS = [('帆布','卷'),('手提','米'),('覆膜','米'),('磁扣','个'),('按扣','个'),('拉链','米'),('拉头','个'),('小口袋','个'),('线','卷'),('包装袋','个'),('纸箱','个'),('胶布','卷')]
-FONT = ('Microsoft YaHei UI', 10)
+FONT = ('Microsoft YaHei UI', 10, 'bold')
 
 def data_dir():
     root = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'CKWarehouse'
@@ -94,11 +94,11 @@ class App(tk.Tk):
         self.style.configure('Card.TFrame',background='#FFFFFF')
         self.style.configure('TLabel',background='#F3F6FA',foreground='#263445',font=FONT)
         self.style.configure('HeaderTitle.TLabel',background='#173B63',foreground='#FFFFFF',font=('Microsoft YaHei UI',19,'bold'))
-        self.style.configure('Version.TLabel',background='#173B63',foreground='#C5D6E8',font=('Microsoft YaHei UI',9))
+        self.style.configure('Version.TLabel',background='#173B63',foreground='#C5D6E8',font=('Microsoft YaHei UI',9,'bold'))
         self.style.configure('TLabelframe',background='#FFFFFF',bordercolor='#DCE4EE',relief='solid')
         self.style.configure('TLabelframe.Label',background='#FFFFFF',foreground='#315B91',font=('Microsoft YaHei UI',10,'bold'))
         self.style.configure('TButton',background='#E8EFF8',foreground='#24466F',bordercolor='#D5E0EE',padding=(10,7),relief='flat')
-        self.style.configure('Small.TButton',background='#EAF1F8',foreground='#24466F',bordercolor='#D5E0EE',padding=(6,4),font=('Microsoft YaHei UI',9),relief='flat')
+        self.style.configure('Small.TButton',background='#EAF1F8',foreground='#24466F',bordercolor='#D5E0EE',padding=(6,4),font=('Microsoft YaHei UI',9,'bold'),relief='flat')
         self.style.map('Small.TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.map('TButton',background=[('pressed','#D4E2F3'),('active','#DCE8F6')],foreground=[('disabled','#9AA7B5'),('!disabled','#24466F')])
         self.style.configure('TEntry',fieldbackground='#FFFFFF',foreground='#263445',bordercolor='#CBD5E1',padding=6)
@@ -318,7 +318,7 @@ class App(tk.Tk):
         canvas = getattr(self, 'stock_canvas', None)
         if canvas is None:
             return
-        target_height = max(280, min(420, int(self.winfo_height() * 0.43)))
+        target_height = max(420, min(630, int(self.winfo_height() * 0.645)))
         try:
             if abs(int(canvas.cget('height')) - target_height) >= 8:
                 canvas.configure(height=target_height)
@@ -582,7 +582,7 @@ class App(tk.Tk):
                  font=('Microsoft YaHei UI',9,'bold')).pack(anchor='w',padx=8,pady=(7,3))
         display_path = str(DB_PATH).replace(chr(92), chr(92) + chr(10))
         tk.Label(db_card,text=display_path,bg='#F2F6FB',fg='#5E6E80',
-                 font=('Microsoft YaHei UI',8),justify='left',anchor='w',
+                 font=('Microsoft YaHei UI',8,'bold'),justify='left',anchor='w',
                  wraplength=160).pack(fill='x',padx=8,pady=(0,8))
 
     def toggle_add_category(self):
