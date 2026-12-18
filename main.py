@@ -404,6 +404,20 @@ class App(tk.Tk):
             cats=self.get_categories(m['id'])
             values=[x['name'] for x in cats] or ['暂无类目']
             cb=ttk.Combobox(parent,state='readonly',values=values,width=1,font=('Microsoft YaHei UI',12,'bold'),style=f'{row_style}.TCombobox')
+            # 弹出类目列表也跟随当前物料行的白色/淡蓝色背景。
+            def sync_category_popup(event=None, combo=cb, bg=('#FFFFFF' if row_index % 2 == 0 else '#EAF4FC')):
+                def apply_popup_style():
+                    try:
+                        popup=self.tk.call('ttk::combobox::PopdownWindow',combo)
+                        listbox=f'{popup}.f.l'
+                        self.tk.call(listbox,'configure','-background',bg,'-foreground','#263445',
+                                     '-selectbackground','#D9E8FA','-selectforeground','#183B63',
+                                     '-font',('Microsoft YaHei UI',12,'bold'))
+                    except tk.TclError:
+                        pass
+                self.after_idle(apply_popup_style)
+            cb.bind('<Button-1>',sync_category_popup,add='+')
+            cb.bind('<Alt-Down>',sync_category_popup,add='+')
             cb.grid(row=row_index,column=1,sticky='ew',ipady=4,padx=1,pady=1)
             if values: cb.current(0)
             stock=ttk.Label(parent,text='0',width=1,anchor='center',relief='groove',padding=5,style=f'{row_style}.TLabel')
