@@ -71,7 +71,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME+' V'+APP_VERSION)
-        self.window_height = 680
+        self.window_height = max(600, min(800, self.winfo_screenheight() - 100))
         self.minsize(600,560)
         self.update_idletasks()
         window_width = 900
@@ -255,6 +255,21 @@ class App(tk.Tk):
         x = max(0, (self.winfo_screenwidth() - window_width) // 2)
         y = max(0, (self.winfo_screenheight() - self.window_height) // 2)
         self.geometry(f'{window_width}x{self.window_height}+{x}+{y}')
+        # 窗口尺寸变化时，动态调整库存表格可视高度；操作记录自动占用剩余空间。
+        self.bind('<Configure>', self.resize_layout)
+
+    def resize_layout(self, event=None):
+        if event is not None and event.widget is not self:
+            return
+        canvas = getattr(self, 'stock_canvas', None)
+        if canvas is None:
+            return
+        target_height = max(280, min(420, int(self.winfo_height() * 0.43)))
+        try:
+            if abs(int(canvas.cget('height')) - target_height) >= 8:
+                canvas.configure(height=target_height)
+        except (tk.TclError, ValueError):
+            pass
 
     def invalidate_check(self,*_):
         self.checked=False
@@ -290,7 +305,7 @@ class App(tk.Tk):
         self.confirm_btn=ttk.Button(actions,text='确认修改',command=self.confirm_changes)
         self.confirm_btn.pack(side='left',padx=5)
         self.confirm_btn.state(['disabled'])
-        canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=225)
+        canvas=tk.Canvas(self.stock_area,highlightthickness=0,width=570,height=300)
         scrollbar=ttk.Scrollbar(self.stock_area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side='right',fill='y')
