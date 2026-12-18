@@ -847,7 +847,7 @@ class App(tk.Tk):
         # 操作记录表格同时提供横向、纵向滚动条；列宽固定，内容较宽时可横向拖动查看。
         table=ttk.Frame(self.log_area)
         table.pack(fill='both',expand=True)
-        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=4)
+        self.log_tree=ttk.Treeview(table,columns=cols,show='headings',height=5)
         for col,title,width in [('time','时间',145),('material','物料',100),('category','类目',90),('op','操作',85),('qty','数量',85),('before','操作前库存',95),('after','操作后库存',95),('operator','操作人',85),('note','备注',180)]:
             self.log_tree.heading(col,text=title)
             self.log_tree.column(col,width=width,minwidth=width,anchor='center',stretch=False)
