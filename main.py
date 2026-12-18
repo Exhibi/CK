@@ -216,8 +216,56 @@ class App(tk.Tk):
             content, text=action_text, command=action, relief='flat',
             bg='#2867A6', fg='#FFFFFF', activebackground='#1F568F',
             activeforeground='#FFFFFF', cursor='hand2',
-            font=('Microsoft YaHei UI', 10, 'bold'), bd=0
-        ).pack(fill='x', ipady=10, pady=(3, 0))
+            font=('Microsoft YaHei UI', 11, 'bold'), bd=0
+        ).pack(fill='x', ipady=15 if first_setup else 11, pady=(5, 0))
+
+        if not first_setup:
+            def force_reset_password():
+                answer = simpledialog.askstring(
+                    '管理员强制重置密码',
+                    '请输入管理员验证答案：',
+                    show='*', parent=self
+                )
+                if answer is None:
+                    return
+                if not secrets.compare_digest(answer, 'huyabo'):
+                    messagebox.showerror('验证失败', '答案错误，无法重置密码。', parent=self)
+                    return
+                new_password = simpledialog.askstring(
+                    '管理员强制重置密码',
+                    '验证通过。请输入新的管理员密码（至少 8 位）：',
+                    show='*', parent=self
+                )
+                if new_password is None:
+                    return
+                if len(new_password) < 8:
+                    messagebox.showwarning('提示', '密码至少需要 8 位。', parent=self)
+                    return
+                confirm_password = simpledialog.askstring(
+                    '确认新密码',
+                    '请再次输入新的管理员密码：',
+                    show='*', parent=self
+                )
+                if confirm_password is None:
+                    return
+                if new_password != confirm_password:
+                    messagebox.showerror('提示', '两次输入的密码不一致，密码未修改。', parent=self)
+                    return
+                new_salt = secrets.token_hex(16)
+                new_hash = hash_password(new_password, new_salt)
+                with connect() as c:
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_salt',?)", (new_salt,))
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('admin_password_hash',?)", (new_hash,))
+                messagebox.showinfo('重置成功', '管理员密码已重置，请使用新密码登录。', parent=self)
+                self.login()
+
+            tk.Button(
+                content, text='忘记密码？管理员强制重置密码',
+                command=force_reset_password, relief='flat',
+                bg='#EEF3F9', fg='#315B91', activebackground='#DCE8F6',
+                activeforeground='#24466F', cursor='hand2',
+                font=('Microsoft YaHei UI', 9), bd=0
+            ).pack(fill='x', ipady=8, pady=(8, 0))
 
         tk.Label(
             content, text='内部使用 · 请妥善保管管理员密码',
