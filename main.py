@@ -276,19 +276,9 @@ class App(tk.Tk):
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        # 主界面整体纵向滚动，滚动条放在设置栏最右侧。
-        page=ttk.Frame(self)
-        page.pack(fill='both',expand=True)
-        page_canvas=tk.Canvas(page,highlightthickness=0,bd=0)
-        page_scroll=ttk.Scrollbar(page,orient='vertical',command=page_canvas.yview)
-        page_canvas.configure(yscrollcommand=page_scroll.set)
-        page_scroll.pack(side='right',fill='y')
-        page_canvas.pack(side='left',fill='both',expand=True)
-        content=ttk.Frame(page_canvas)
-        content_window=page_canvas.create_window((0,0),window=content,anchor='nw')
-        content.bind('<Configure>',lambda e:page_canvas.configure(scrollregion=page_canvas.bbox('all')))
-        page_canvas.bind('<Configure>',lambda e:page_canvas.itemconfigure(content_window,width=e.width))
-        self.page_canvas=page_canvas
+        # 主界面直接铺满窗口，不添加右侧整体滚动条。
+        content=ttk.Frame(self)
+        content.pack(fill='both',expand=True)
         title=ttk.Frame(content,style='Header.TFrame',padding=(18,9)); title.pack(fill='x')
         title_inner=ttk.Frame(title,style='Header.TFrame'); title_inner.pack(fill='x')
         ttk.Label(title_inner,text=APP_NAME,style='HeaderTitle.TLabel').pack(side='left')
@@ -308,11 +298,6 @@ class App(tk.Tk):
         right.pack(side='right',anchor='ne',fill='y',padx=(10,0))
         right.pack_propagate(False)
         self.build_settings(right)
-        # 操作记录区压缩为较矮的固定高度，把窗口主要空间留给物料库存列表。
-        self.log_area=ttk.LabelFrame(main,text='操作记录',padding=6,height=185)
-        self.log_area.pack(side='bottom',fill='x',expand=False,pady=(7,0))
-        self.log_area.pack_propagate(False)
-        self.build_logs()
         self.refresh_all()
         # 根据上方库存表格和设置栏的实际总宽度收缩窗口，避免设置栏右侧留下大片空白。
         self.update_idletasks()
@@ -439,10 +424,6 @@ class App(tk.Tk):
             y=self.stock_canvas.winfo_pointery()-self.stock_canvas.winfo_rooty()
             if 0<=x<=self.stock_canvas.winfo_width() and 0<=y<=self.stock_canvas.winfo_height():
                 self.stock_canvas.yview_scroll(int(-event.delta/120),'units')
-                return 'break'
-            page_canvas=getattr(self,'page_canvas',None)
-            if page_canvas is not None:
-                page_canvas.yview_scroll(int(-event.delta/120),'units')
                 return 'break'
         self.stock_canvas.bind_all('<MouseWheel>',wheel)
 
@@ -573,6 +554,7 @@ class App(tk.Tk):
     def build_settings(self,parent):
         # 设置区按钮采用更紧凑的尺寸，避免视觉上过于拥挤。
         ttk.Button(parent,text='增加物料',command=self.add_material,width=17,style='Small.TButton').pack(fill='x',pady=3)
+        ttk.Button(parent,text='查询操作记录',command=self.open_logs_window,width=17,style='Small.TButton').pack(fill='x',pady=3)
         ttk.Button(parent,text='增加类目',command=self.toggle_add_category,width=17,style='Small.TButton').pack(fill='x',pady=3)
 
         self.category_add_panel=ttk.LabelFrame(parent,text='增加类目',padding=5)
@@ -815,6 +797,28 @@ class App(tk.Tk):
         with connect() as c:
             r=c.execute('SELECT name FROM materials WHERE id=?',(mid,)).fetchone()
         return r['name'] if r else ''
+
+    def open_logs_window(self):
+        existing=getattr(self,'logs_window',None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            self.refresh_logs()
+            return
+        win=tk.Toplevel(self)
+        win.title('查询操作记录')
+        win.geometry('1050x520')
+        win.minsize(760,360)
+        win.transient(self)
+        self.logs_window=win
+        self.log_area=ttk.LabelFrame(win,text='操作记录',padding=8)
+        self.log_area.pack(fill='both',expand=True,padx=10,pady=10)
+        self.build_logs()
+        self.refresh_logs()
+        def close_logs():
+            self.logs_window=None
+            win.destroy()
+        win.protocol('WM_DELETE_WINDOW',close_logs)
 
     def build_logs(self):
         bar=ttk.Frame(self.log_area); bar.pack(fill='x',pady=(0,6))
