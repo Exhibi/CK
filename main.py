@@ -276,13 +276,26 @@ class App(tk.Tk):
     def show_main(self):
         self.auto_backup()
         for w in self.winfo_children(): w.destroy()
-        title=ttk.Frame(self,style='Header.TFrame',padding=(18,9)); title.pack(fill='x')
+        # 主界面整体纵向滚动，滚动条放在设置栏最右侧。
+        page=ttk.Frame(self)
+        page.pack(fill='both',expand=True)
+        page_canvas=tk.Canvas(page,highlightthickness=0,bd=0)
+        page_scroll=ttk.Scrollbar(page,orient='vertical',command=page_canvas.yview)
+        page_canvas.configure(yscrollcommand=page_scroll.set)
+        page_scroll.pack(side='right',fill='y')
+        page_canvas.pack(side='left',fill='both',expand=True)
+        content=ttk.Frame(page_canvas)
+        content_window=page_canvas.create_window((0,0),window=content,anchor='nw')
+        content.bind('<Configure>',lambda e:page_canvas.configure(scrollregion=page_canvas.bbox('all')))
+        page_canvas.bind('<Configure>',lambda e:page_canvas.itemconfigure(content_window,width=e.width))
+        self.page_canvas=page_canvas
+        title=ttk.Frame(content,style='Header.TFrame',padding=(18,9)); title.pack(fill='x')
         title_inner=ttk.Frame(title,style='Header.TFrame'); title_inner.pack(fill='x')
         ttk.Label(title_inner,text=APP_NAME,style='HeaderTitle.TLabel').pack(side='left')
         ttk.Label(title_inner,text='V'+APP_VERSION,style='Version.TLabel').pack(side='right',pady=(7,0))
         tk.Label(title,text='让每一份用心，都成为好品质的底气。',bg='#173B63',fg='#C5D6E8',
                  font=('Microsoft YaHei UI',9)).pack(anchor='w',pady=(5,0))
-        main=ttk.Frame(self,padding=(12,8)); main.pack(fill='both',expand=True)
+        main=ttk.Frame(content,padding=(12,8)); main.pack(fill='both',expand=True)
         # 上方区域横向自适应：左侧库存区随窗口扩展，设置栏始终贴近窗口右侧。
         top=ttk.Frame(main)
         top.pack(side='top',fill='both',expand=True)
@@ -426,6 +439,10 @@ class App(tk.Tk):
             y=self.stock_canvas.winfo_pointery()-self.stock_canvas.winfo_rooty()
             if 0<=x<=self.stock_canvas.winfo_width() and 0<=y<=self.stock_canvas.winfo_height():
                 self.stock_canvas.yview_scroll(int(-event.delta/120),'units')
+                return 'break'
+            page_canvas=getattr(self,'page_canvas',None)
+            if page_canvas is not None:
+                page_canvas.yview_scroll(int(-event.delta/120),'units')
                 return 'break'
         self.stock_canvas.bind_all('<MouseWheel>',wheel)
 
